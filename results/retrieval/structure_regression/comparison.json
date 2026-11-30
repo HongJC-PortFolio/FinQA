@@ -1,0 +1,18 @@
+{
+  "question_count": 30,
+  "ranking_count": 180,
+  "metadata_equal": true,
+  "exact_match": true,
+  "mismatch_count": 0,
+  "mismatches": [],
+  "score_tolerance": 0,
+  "max_score_difference": 0.0,
+  "condition_counts": {
+    "S1/H0": 30,
+    "S1/H1": 30,
+    "S2/H0": 30,
+    "S2/H1": 30,
+    "S3/H0": 30,
+    "S3/H1": 30
+  }
+}

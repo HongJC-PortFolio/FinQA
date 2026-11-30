@@ -1,0 +1,209 @@
+{
+  "diff_summary": [
+    {
+      "file": "experiments/retrieval/retrieval_methods.py",
+      "added_lines": 49,
+      "removed_lines": 19
+    },
+    {
+      "file": "experiments/retrieval/run_experiment.py",
+      "added_lines": 22,
+      "removed_lines": 9
+    },
+    {
+      "file": "experiments/retrieval/README.md",
+      "added_lines": 38,
+      "removed_lines": 4
+    },
+    {
+      "file": "tests/test_retrieval.py",
+      "added_lines": 120,
+      "removed_lines": 9
+    }
+  ],
+  "header_cohort_checks": [
+    {
+      "algorithm": "S1",
+      "top_k": 1,
+      "H0_qids": [
+        "D001",
+        "D002"
+      ],
+      "H1_qids": [
+        "D001",
+        "D002"
+      ]
+    },
+    {
+      "algorithm": "S1",
+      "top_k": 3,
+      "H0_qids": [
+        "D001",
+        "D002"
+      ],
+      "H1_qids": [
+        "D001",
+        "D002"
+      ]
+    },
+    {
+      "algorithm": "S1",
+      "top_k": 5,
+      "H0_qids": [
+        "D001",
+        "D002"
+      ],
+      "H1_qids": [
+        "D001",
+        "D002"
+      ]
+    },
+    {
+      "algorithm": "S1",
+      "top_k": 10,
+      "H0_qids": [
+        "D001",
+        "D002"
+      ],
+      "H1_qids": [
+        "D001",
+        "D002"
+      ]
+    },
+    {
+      "algorithm": "S1",
+      "top_k": 15,
+      "H0_qids": [
+        "D001",
+        "D002"
+      ],
+      "H1_qids": [
+        "D001",
+        "D002"
+      ]
+    },
+    {
+      "algorithm": "S2",
+      "top_k": 1,
+      "H0_qids": [
+        "D001",
+        "D002"
+      ],
+      "H1_qids": [
+        "D001",
+        "D002"
+      ]
+    },
+    {
+      "algorithm": "S2",
+      "top_k": 3,
+      "H0_qids": [
+        "D001",
+        "D002"
+      ],
+      "H1_qids": [
+        "D001",
+        "D002"
+      ]
+    },
+    {
+      "algorithm": "S2",
+      "top_k": 5,
+      "H0_qids": [
+        "D001",
+        "D002"
+      ],
+      "H1_qids": [
+        "D001",
+        "D002"
+      ]
+    },
+    {
+      "algorithm": "S2",
+      "top_k": 10,
+      "H0_qids": [
+        "D001",
+        "D002"
+      ],
+      "H1_qids": [
+        "D001",
+        "D002"
+      ]
+    },
+    {
+      "algorithm": "S2",
+      "top_k": 15,
+      "H0_qids": [
+        "D001",
+        "D002"
+      ],
+      "H1_qids": [
+        "D001",
+        "D002"
+      ]
+    },
+    {
+      "algorithm": "S3",
+      "top_k": 1,
+      "H0_qids": [
+        "D001",
+        "D002"
+      ],
+      "H1_qids": [
+        "D001",
+        "D002"
+      ]
+    },
+    {
+      "algorithm": "S3",
+      "top_k": 3,
+      "H0_qids": [
+        "D001",
+        "D002"
+      ],
+      "H1_qids": [
+        "D001",
+        "D002"
+      ]
+    },
+    {
+      "algorithm": "S3",
+      "top_k": 5,
+      "H0_qids": [
+        "D001",
+        "D002"
+      ],
+      "H1_qids": [
+        "D001",
+        "D002"
+      ]
+    },
+    {
+      "algorithm": "S3",
+      "top_k": 10,
+      "H0_qids": [
+        "D001",
+        "D002"
+      ],
+      "H1_qids": [
+        "D001",
+        "D002"
+      ]
+    },
+    {
+      "algorithm": "S3",
+      "top_k": 15,
+      "H0_qids": [
+        "D001",
+        "D002"
+      ],
+      "H1_qids": [
+        "D001",
+        "D002"
+      ]
+    }
+  ],
+  "retrieval_tests": 28,
+  "schema_tests": 18,
+  "excluded_test": "test_existing_question_files_roundtrip_without_changes"
+}
