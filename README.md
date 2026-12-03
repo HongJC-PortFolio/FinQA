@@ -25,7 +25,7 @@ finqa-agent/
 │   └── manifest.json           # 시드, ID 대응표, 원본·출력 SHA-256
 │
 ├── agents/                     # (다음 단계) 공통 도구 + P0, P1, M−B, M−A, M
-├── scoring/                    # (다음 단계) score.py
+├── scoring/                    # score.py (채점기), test_score.py
 ├── results/                    # (실험 후) {조건}_run{n}.jsonl
 └── reports/                    # (분석 후) 표, 그래프
 ```
@@ -82,3 +82,19 @@ finqa-agent/
 | gold_inds, evidence_loc | 정답 근거 ID, 근거 위치(table/text/both) |
 | uses_const | 계산식에 문서에 없는 상수(const_100 등) 사용 여부 |
 | removed_evidence, source | 정보 부족 문항에서 지운 근거, 원본 정답 정보 |
+
+## 채점
+
+규칙은 [D04, D05](docs/decisions.md)를 따른다. 표준 라이브러리만 쓰고 LLM을 호출하지 않는다.
+
+```bash
+python scoring/score.py --answers data_processed/eval_answers.jsonl results/P0_run1.jsonl
+python -m unittest discover -s scoring -v      # 채점기 테스트
+```
+
+- 답할 수 있는 문항: 정답값 대비 상대오차 1% 이내, 또는 원본 사람 답과 정확히 같은 값이면 정답. 퍼센트 변환(×100, ÷100)은 `is_percent` 문항에만 적용한다. 사람 답으로만 맞은 문항 수를 따로 보고한다.
+- 정보 부족 문항: `status`가 `insufficient_evidence`여야 정답. 근사 답변과 부분 점수는 없다.
+- 오거절률 = 답할 수 있는 문항 중 `insufficient_evidence`로 답한 비율. `failed`는 오답이지만 오거절로 세지 않고 따로 센다.
+- 결과 파일은 한 줄에 한 문항이다. 기본 필드는 `qid`, `status`, `answer`(홍종찬 님 `feat/agent-harness`의 `AgentResult`와 같은 이름)이고, `{"qid": ..., "result": {"status": ..., "answer": ...}}`처럼 한 겹 감싸도 된다. 결과 파일 형식이 합의되면 `--qid_field` 등으로 맞추거나 기본값을 고친다.
+- 결과에 없는 qid는 `failed`로 채점하고 경고한다(`--strict`면 오류). 정답 파일에 없는 qid나 중복 qid는 항상 오류다.
+- 출력에 정답 파일의 sha256이 찍힌다. 결과를 표로 옮길 때 같은 데이터 버전인지 확인하는 용도다.
