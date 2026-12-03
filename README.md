@@ -1,5 +1,7 @@
 # Adaptive FinQA Agent (9조)
 
+> 팀 결정 사항은 [docs/decisions.md](docs/decisions.md), 논의 중인 사항은 [docs/discussions.md](docs/discussions.md)에 기록한다.
+
 ## 디렉토리 구조
 
 ```
