@@ -25,6 +25,44 @@
     "SEED": 42
   },
   "created_at": "2026-11-16T01:56:40+00:00",
+  "exclusions": {
+    "applied_at": "2026-12-03",
+    "counts_after": {
+      "eval": 92,
+      "multi": 40,
+      "single": 40,
+      "unanswerable": 12
+    },
+    "counts_before": {
+      "eval": 100,
+      "multi": 40,
+      "single": 40,
+      "unanswerable": 20
+    },
+    "hold_qids": [
+      "E003",
+      "E056",
+      "E057",
+      "E089"
+    ],
+    "previous_output_sha256": {
+      "eval_answers.jsonl": "d742f05934417d54b0eb81085ddd53338d09fd7f9fbecd2018890be580a7b135",
+      "eval_questions.jsonl": "fb807787f4745bd9d1821fdfe54ff695755060c1f27da7d6988d927774f94741",
+      "unans_review.csv": "cf73c7fbbff14dcec30d13f52c0e7fedaa90010f8c58ea1c60318c9eb7fc3f55"
+    },
+    "reason": "정보 부족 문항 1차 검수 결과, 팀 합의로 판정 보류·부적합 8문항 제외 (qid 재부여 없음)",
+    "report": "reports/unanswerable_review_summary.md",
+    "unanswerable_source_type_after": {
+      "multi": 8,
+      "single": 4
+    },
+    "unsuitable_qids": [
+      "E030",
+      "E053",
+      "E079",
+      "E086"
+    ]
+  },
   "finqa_commit": "0f16e2867befa6840783e58be38c9efb9229d742",
   "id_map": {
     "dev": {
@@ -62,7 +100,6 @@
     "eval": {
       "E001": "ABMD/2012/page_79.pdf-1",
       "E002": "STT/2006/page_95.pdf-3",
-      "E003": "DXC/2018/page_56.pdf-2",
       "E004": "ETFC/2012/page_24.pdf-2",
       "E005": "FIS/2006/page_31.pdf-2",
       "E006": "BLL/2011/page_32.pdf-4",
@@ -89,7 +126,6 @@
       "E027": "EOG/2018/page_75.pdf-2",
       "E028": "C/2009/page_45.pdf-2",
       "E029": "CDW/2017/page_38.pdf-2",
-      "E030": "ANET/2015/page_156.pdf-2",
       "E031": "V/2008/page_180.pdf-2",
       "E032": "DISH/2010/page_117.pdf-2",
       "E033": "AMT/2007/page_127.pdf-4",
@@ -112,11 +148,8 @@
       "E050": "D/2002/page_87.pdf-4",
       "E051": "LMT/2014/page_77.pdf-2",
       "E052": "SLG/2011/page_91.pdf-3",
-      "E053": "C/2015/page_96.pdf-3",
       "E054": "AES/2002/page_128.pdf-2",
       "E055": "MMM/2015/page_93.pdf-1",
-      "E056": "LMT/2016/page_49.pdf-2",
-      "E057": "SNA/2012/page_110.pdf-3",
       "E058": "AON/2018/page_87.pdf-4",
       "E059": "AWK/2012/page_117.pdf-1",
       "E060": "CDNS/2018/page_66.pdf-3",
@@ -138,17 +171,14 @@
       "E076": "UA/2007/page_70.pdf-1",
       "E077": "ADI/2010/page_80.pdf-3",
       "E078": "PNC/2012/page_247.pdf-2",
-      "E079": "BDX/2018/page_106.pdf-3",
       "E080": "D/2002/page_87.pdf-1",
       "E081": "CE/2016/page_19.pdf-2",
       "E082": "TMUS/2017/page_29.pdf-1",
       "E083": "DVN/2015/page_79.pdf-2",
       "E084": "LMT/2015/page_89.pdf-2",
       "E085": "UNP/2009/page_42.pdf-3",
-      "E086": "AMT/2012/page_118.pdf-1",
       "E087": "ABMD/2007/page_78.pdf-1",
       "E088": "AON/2015/page_96.pdf-2",
-      "E089": "GS/2013/page_126.pdf-1",
       "E090": "ILMN/2003/page_58.pdf-1",
       "E091": "AES/2002/page_128.pdf-3",
       "E092": "MSI/2012/page_87.pdf-2",
@@ -165,9 +195,9 @@
   "output_sha256": {
     "dev_answers.jsonl": "23a9ba22fced4d8506744addfb2807dfd8719077583128056f9ef89252fe6d6b",
     "dev_questions.jsonl": "9889d4fbdf4bff92177b5ba7f35b2aa20c3063a558f5da23549d2b88aca0e6a0",
-    "eval_answers.jsonl": "d742f05934417d54b0eb81085ddd53338d09fd7f9fbecd2018890be580a7b135",
-    "eval_questions.jsonl": "fb807787f4745bd9d1821fdfe54ff695755060c1f27da7d6988d927774f94741",
-    "unans_review.csv": "cf73c7fbbff14dcec30d13f52c0e7fedaa90010f8c58ea1c60318c9eb7fc3f55"
+    "eval_answers.jsonl": "4ef7b1088093facd9f249616e99de75bb9bfdf2c1246a16f555c76de112e817f",
+    "eval_questions.jsonl": "f03bf0b12c542bb07c151deb6e8f5abb3c49bde63eed5127ab35492c2b387479",
+    "unans_review.csv": "07d9e4fb5023b7b8f10cfd375936c43a0145e20d37871277cc6e79f0b3b33a87"
   },
   "source_sha256": {
     "dev.json": "a847fb7e0d61a3125a1e2909852df6b89f1ee64d2c5ff1bf689e332214deee51",
