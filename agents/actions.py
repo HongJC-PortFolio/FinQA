@@ -3,7 +3,7 @@
 from typing import Annotated, Literal
 from pydantic import Field, RootModel, model_validator
 from .schemas import SchemaModel, CalculationPlan, AgentResult, DocumentOperand
-from .output_parser import ParseResult, parse_json, validate_schema
+from .output_parser import ParseResult, normalize_output, validate_schema
 
 
 class SearchArgs(SchemaModel):
@@ -78,10 +78,26 @@ class PlanResponse(RootModel[Annotated[PlannedResponse | DirectResponse | Insuff
     pass
 
 
-def parse_action(raw: str):
-    parsed = validate_schema(parse_json(raw), Action)
+def _validate_action(parsed):
+    parsed = validate_schema(parsed, Action)
     if parsed.error_code:
-        return None, dict(code=parsed.error_code, message=parsed.message, incomplete=parsed.incomplete)
+        return parsed
+    if isinstance(parsed.value.root, ToolAction):
+        action = parsed.value.root
+        arguments = validate_schema(ParseResult(parsed.raw_response, data=action.arguments), ARGUMENT_SCHEMAS[action.tool])
+        if arguments.error_code:
+            return ParseResult(parsed.raw_response, data=parsed.data, error_code='invalid_tool_arguments',
+                               message=arguments.message, category='schema')
+    return parsed
+
+
+def parse_action(raw: str, *, record=None):
+    parsed = normalize_output(raw, profile='action', validator=_validate_action, record=record)
+    if parsed.error_code:
+        error = dict(code=parsed.error_code, message=parsed.message, incomplete=parsed.incomplete)
+        if parsed.error_code == 'invalid_tool_arguments':
+            error['tool'] = parsed.data['tool']
+        return None, error
     action = parsed.value.root
     if isinstance(action, ToolAction):
         arguments = validate_schema(ParseResult(raw, data=action.arguments), ARGUMENT_SCHEMAS[action.tool])

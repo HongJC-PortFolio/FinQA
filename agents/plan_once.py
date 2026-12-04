@@ -7,11 +7,11 @@ from langgraph.graph import StateGraph, START, END
 from langsmith import tracing_context
 from .actions import PlanResponse, PlannedResponse, DirectResponse, InsufficientResponse, ToolAction
 from .harness import Session, dumps, prepare, finish, memory_for
-from .output_parser import parse_json, validate_schema
+from .output_parser import normalize_output, validate_schema
 from .schemas import AgentResult
 from .tools.models import ExecutionResult
 from .llm_engine import MAX_TOOL_CALLS
-from .prompt_policy import ANSWER_POLICY
+from .prompt_policy import ANSWER_POLICY, PLAN_OUTPUT_RULES
 
 
 def planning_messages(question):
@@ -22,12 +22,12 @@ or declare insufficient_evidence. Use existing binary add/subtract/multiply/divi
 equal/max/min/log (argument, base), unary sqrt/abs. Comparisons yield yes/no.
 Preserve displayed numbers and explicit units; plan conversions explicitly. Do not round intermediate results.
 Python will execute the plan and assemble the final answer; do not generate a second final answer.
-Schema: ''' + dumps(PlanResponse.model_json_schema()) + '\n' + ANSWER_POLICY}, {'role': 'user', 'content': question.question}]
+Schema: ''' + dumps(PlanResponse.model_json_schema()) + '\n' + ANSWER_POLICY + '\n' + PLAN_OUTPUT_RULES}, {'role': 'user', 'content': question.question}]
 
 
 def parse_response(session, raw):
     started = session.clock()
-    parsed = validate_schema(parse_json(raw), PlanResponse)
+    parsed = normalize_output(raw, profile='plan', validator=lambda p: validate_schema(p, PlanResponse), record=session.record)
     session.validation_latency += session.clock() - started
     if parsed.error_code:
         session.record(dict(event='plan_output_error', code=parsed.error_code, message=parsed.message, incomplete=parsed.incomplete))

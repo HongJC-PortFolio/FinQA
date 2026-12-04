@@ -7,7 +7,7 @@ from langsmith import tracing_context
 from .actions import Action, ARGUMENT_SCHEMAS, FinalAction, parse_action
 from .gpu_memory import GpuMemoryMonitor
 from .harness import Session, dumps, prepare, finish, memory_for
-from .prompt_policy import ANSWER_POLICY
+from .prompt_policy import ANSWER_POLICY, REACT_OUTPUT_RULES
 
 
 def build_p1_messages(question):
@@ -30,6 +30,7 @@ Maximum 8 LLM calls and 8 tool calls; the last LLM call is final-answer only.
 Do not classify budget exhaustion as insufficient evidence.
 Action JSON schema: ''' + dumps(Action.model_json_schema())
     policy += '\n' + ANSWER_POLICY
+    policy += '\n' + REACT_OUTPUT_RULES
     policy += '\nTool argument schemas: ' + dumps({k: v.model_json_schema() for k, v in ARGUMENT_SCHEMAS.items()})
     return [{'role': 'system', 'content': policy}, {'role': 'user', 'content': question.question}]
 
@@ -48,7 +49,7 @@ def decide(state: GraphState):
     if raw is None:
         return state
     begin = session.clock()
-    action, error = parse_action(raw)
+    action, error = parse_action(raw, record=session.record)
     session.validation_latency += session.clock() - begin
     if error:
         session.record(dict(event='action_error', **error))

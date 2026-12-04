@@ -10,7 +10,7 @@ from .harness import Session, prepare, finish, memory_for
 from .p1 import build_p1_messages, decide
 from .plan_once import run_plan_once, execute_node, parse_response, tool_call
 from .verification import validate, validate_work, request_repair, close_repair
-from .output_parser import parse_json, validate_schema
+from .output_parser import normalize_output, validate_schema
 
 
 def verify_m(state):
@@ -79,7 +79,7 @@ def b_decide(state):
         if raw is None:
             return state
         started = session.clock()
-        action, error = parse_action(raw)
+        action, error = parse_action(raw, record=session.record)
         session.validation_latency += session.clock()-started
         if error or not isinstance(action, FinalAction):
             session.record(dict(event='repair_output_error', error=error, raw_response=raw))
@@ -113,7 +113,7 @@ def b_tool(state):
             if raw is None:
                 return state
             started = session.clock()
-            parsed = validate_schema(parse_json(raw), CheckArgs)
+            parsed = normalize_output(raw, profile='check_args', validator=lambda p: validate_schema(p, CheckArgs), record=session.record)
             session.validation_latency += session.clock()-started
             if parsed.error_code:
                 session.record(dict(event='repair_output_error', code=parsed.error_code, message=parsed.message))
