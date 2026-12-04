@@ -96,3 +96,27 @@ def same_number(left, right) -> bool:
         if isinstance(value, int) and value.bit_length() > 4096:
             return False
     return Decimal(str(left)) == Decimal(str(right))
+
+
+RESULT_REL_TOL = 1e-12
+RESULT_ABS_CAP = 1e-12
+
+
+def same_calculated_number(left, right) -> bool:
+    """Final arithmetic consistency only; source literals still use same_number.
+
+    Require BOTH relative closeness and a small absolute difference. No absolute
+    floor around zero; no conversion to float for integers. Integral-valued floats
+    also retain exact comparison, so large integer differences cannot disappear.
+    This deliberately does not certify arbitrary accumulated numerical error.
+    """
+    if same_number(left, right):
+        return True
+    if type(left) is not float or type(right) is not float:
+        return False
+    if not math.isfinite(left) or not math.isfinite(right):
+        return False
+    if left.is_integer() or right.is_integer():
+        return False
+    return (math.isclose(left, right, rel_tol=RESULT_REL_TOL, abs_tol=0.0)
+            and math.isclose(left, right, rel_tol=0.0, abs_tol=RESULT_ABS_CAP))

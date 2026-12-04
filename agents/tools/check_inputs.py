@@ -8,7 +8,7 @@ from experiments.retrieval.retrieval_methods import original_evidence
 from experiments.retrieval_improvement.additional_information import detect_general_header
 from .execute_plan import execute_plan, plan_data, verify_execution_record
 from .models import CheckResult, Issue
-from .numbers import canonical_unit, explicit_unit_label, extract_numbers, same_number
+from .numbers import canonical_unit, explicit_unit_label, extract_numbers, same_number, same_calculated_number
 
 
 def _units(operator, units, issue):
@@ -236,9 +236,9 @@ def check_inputs(question: QuestionInput, plan: CalculationPlan | dict | None,
             issues.append(Issue(code='final_validation_blocked', status='blocked', message='Repair execution errors before comparing the final answer.'))
         else:
             expected = execution.result
-            agrees = final.answer == expected if isinstance(expected, str) else same_number(final.answer, expected)
+            agrees = final.answer == expected if isinstance(expected, str) else same_calculated_number(final.answer, expected)
             if not agrees:
-                issues.append(Issue(code='answer_mismatch', message='Final answer must equal the last step result without implicit rounding or percentage conversion.',
+                issues.append(Issue(code='answer_mismatch', message='Final answer must match the last step result within strict floating representation tolerance; no rounding or percentage conversion is performed.',
                                     details={'expected': expected, 'actual': final.answer}))
             last_id = execution.steps[-1].step_id
             unit = unit_results.get(last_id)
