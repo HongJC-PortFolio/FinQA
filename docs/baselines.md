@@ -1,5 +1,10 @@
 # Step 11: P0 / P1 Baseline
 
+Step 13 호환 확장: `run_p0`/`run_p1`에 `experiment=True` 선택 인자를 추가했다.
+실사용 모드와 공통 답변 원칙, P1 Batch Read/직접 조회 검증 인자는
+[전략 문서](strategies.md)에 정리했다. P0/P1에 자동 검증·수정은 추가하지 않았다.
+아래 Step 11 완료 기록은 당시 기준을 보존한다.
+
 기준 브랜치 feat/agent-harness, 시작 커밋 6241aa0. 기존 Schema/Tool/Engine/측정/검색 구현은 수정하지 않는다.
 이번 구현은 Agent 실행 연결이며 전략 A/B, 자동 검증·수정, 컨텍스트 압축을 추가하지 않는다.
 

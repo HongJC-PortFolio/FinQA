@@ -3,10 +3,10 @@
 from collections.abc import Collection
 import copy
 from pydantic import ValidationError
-from agents.schemas import AgentResult, CalculationPlan, QuestionInput
+from agents.schemas import AgentResult, CalculationPlan, QuestionInput, DocumentOperand
 from experiments.retrieval.retrieval_methods import original_evidence
 from experiments.retrieval_improvement.additional_information import detect_general_header
-from .execute_plan import execute_plan, plan_data
+from .execute_plan import execute_plan, plan_data, verify_execution_record
 from .models import CheckResult, Issue
 from .numbers import canonical_unit, explicit_unit_label, extract_numbers, same_number
 
@@ -36,8 +36,117 @@ def _units(operator, units, issue):
     return None
 
 
-def check_inputs(question: QuestionInput, plan: CalculationPlan | dict,
-                 provided_evidence_ids: Collection[str], final_result: AgentResult | dict | None = None) -> CheckResult:
+
+def _document_unit(operand, evidence, provided, header_info, header, issue, index=0):
+    unit, failed = None, False
+    eid, value = operand.get('evidence_id'), operand.get('value')
+    if not isinstance(eid, str):
+        return None, False  # Already reported by the input schema.
+    if eid not in evidence:
+        issue('unknown_evidence', 'Choose an existing original Evidence ID.', evidence_id=eid, operand_index=index)
+        failed = True
+    else:
+        if eid not in provided:
+            issue('evidence_not_provided', 'Retrieve this evidence before using its value.', evidence_id=eid, operand_index=index)
+            failed = True
+        content = evidence[eid].raw_content
+        texts = content if isinstance(content, list) else [content]
+        candidates = []
+        for column, text in enumerate(texts):
+            numbers = extract_numbers(text)
+            if header is not None and eid in header_info['linked_ids']:
+                label_unit = explicit_unit_label(header.raw_content[column])
+                if label_unit:
+                    if header.evidence_id in provided:
+                        numbers = [n.model_copy(update={'unit': label_unit}) if n.unit is None else n for n in numbers]
+                    elif any(n.unit is None for n in numbers):
+                        issue('unit_context_not_provided', 'Retrieve the explicit unit header before relying on its unit.',
+                              status='unverifiable', evidence_id=header.evidence_id, operand_index=index)
+            candidates.extend(numbers)
+        matches = [n for n in candidates if same_number(n.value, value)]
+        if type(value) in (int, float) and not matches:
+            issue('value_mismatch', 'The complete numeric literal does not match the selected value; percentages retain their displayed value.',
+                evidence_id=eid, operand_index=index,
+                details={'selected_value': value, 'candidates': [n.model_dump() for n in candidates]})
+            failed = True
+        elif matches:
+            possible_units = {n.unit for n in matches}
+            if len(possible_units) == 1:
+                unit = next(iter(possible_units))
+            else:
+                issue('ambiguous_value_unit', 'Equal values occur with different or missing units; the row/sentence ID alone cannot disambiguate.',
+                      status='unverifiable', evidence_id=eid, operand_index=index,
+                      details={'matches': [n.model_dump() for n in matches]})
+    return unit, failed
+
+
+def _check_direct(question, evidence, provided, header_info, header, direct_operand, final_result):
+    """Reuse literal/ID/unit checks without inventing a calculation or selectors."""
+    issues = []
+    def issue(code, message, **kwargs):
+        issues.append(Issue(code=code, message=message, **kwargs))
+    operand = final = None
+    for cls, value, label in ((DocumentOperand, direct_operand, 'direct'), (AgentResult, final_result, 'final')):
+        if value is not None:
+            try:
+                parsed = cls.model_validate(value.model_dump() if hasattr(value, 'model_dump') else value)
+                if label == 'direct': operand = parsed
+                else: final = parsed
+            except ValidationError as exc:
+                issue('invalid_' + label + '_schema', str(exc))
+    for eid in sorted(provided-evidence.keys()):
+        issue('unknown_provided_evidence', 'Delivery history contains an unknown original ID.', evidence_id=eid)
+    if final:
+        for eid in final.evidence_ids:
+            if eid not in evidence or eid not in provided:
+                issue('invalid_final_evidence', 'Final citations must name existing, provided evidence.', evidence_id=eid)
+    units = []
+    if operand:
+        unit, _ = _document_unit(operand.model_dump(), evidence, provided, header_info, header, issue)
+        units = [unit]
+        if final and final.status == 'answered' and not same_number(operand.value, final.answer):
+            issue('answer_mismatch', 'Final answer differs from the selected original value.',
+                  details={'expected': operand.value, 'actual': final.answer})
+    elif final and final.status == 'answered' and type(final.answer) in (int, float):
+        mismatches = []
+        for eid in dict.fromkeys(final.evidence_ids):
+            found_issues = []
+            def collect(code, message, **kwargs):
+                found_issues.append(Issue(code=code, message=message, **kwargs))
+            unit, bad = _document_unit({'evidence_id': eid, 'value': final.answer}, evidence, provided,
+                                       header_info, header, collect)
+            issues.extend(i for i in found_issues if i.code != 'value_mismatch')
+            mismatches.extend(i for i in found_issues if i.code == 'value_mismatch')
+            if not bad:
+                units.append(unit)
+        if not units:
+            if final.evidence_ids:
+                issues.extend(mismatches)
+            else:
+                issue('direct_source_unverifiable', 'No source IDs were supplied for this direct answer.', status='unverifiable')
+    elif final and final.status == 'answered':
+        issue('direct_boolean_unverifiable', 'yes/no semantics without a calculation cannot be certified.', status='unverifiable')
+    if final is None:
+        issue('final_not_supplied', 'No final output supplied for comparison.', status='unverifiable')
+    elif final.status != 'answered':
+        issue('nonanswer_unverifiable', 'Evidence sufficiency is not mechanically certified.', status='unverifiable')
+    elif type(final.answer) in (int, float):
+        if not units or None in units or len(set(units)) != 1:
+            issue('final_unit_unverifiable', 'No single explicit source unit can be established.', status='unverifiable')
+        elif final.unit is None or canonical_unit(final.unit) != units[0]:
+            issue('final_unit_mismatch', 'Final unit differs from the explicit source unit.', details={'expected': units[0], 'actual': final.unit})
+    elif final.unit is not None:
+        issue('final_unit_mismatch', 'yes/no answers must not carry a numeric unit.')
+    return CheckResult(status='invalid' if any(i.status == 'error' for i in issues) else 'partial' if issues else 'valid',
+        issues=issues, execution=None, repair_context={'qid': question.qid, 'question': question.question,
+            'provided_evidence': [e.model_dump() for eid, e in evidence.items() if eid in provided],
+            'plan': None, 'direct_operand': operand.model_dump() if operand else None,
+            'final_result': final.model_dump() if final else None,
+            'validation_scope': 'original numeric literals/IDs/explicit units only; no year/item semantic guarantee'})
+
+def check_inputs(question: QuestionInput, plan: CalculationPlan | dict | None,
+                 provided_evidence_ids: Collection[str], final_result: AgentResult | dict | None = None,
+                 *, execution=None, direct_operand: DocumentOperand | dict | None = None) -> CheckResult:
     """provided_evidence_ids must come from host-maintained delivery history, not LLM claims."""
     question = QuestionInput.model_validate(question.model_dump())
     if isinstance(provided_evidence_ids, str) or not all(isinstance(e, str) for e in provided_evidence_ids):
@@ -46,7 +155,16 @@ def check_inputs(question: QuestionInput, plan: CalculationPlan | dict,
     evidence = {e.evidence_id: e for e in original_evidence(question)}
     header_info = detect_general_header(question)
     header = evidence.get(header_info['candidate_id']) if header_info['detected'] else None
-    execution = execute_plan(plan)
+    if plan is None:
+        if execution is not None:
+            raise ValueError('A direct check cannot reuse a calculation record.')
+        return _check_direct(question, evidence, provided, header_info, header, direct_operand, final_result)
+    if direct_operand is not None:
+        raise ValueError('Choose calculation or direct verification, not both.')
+    if execution is None:
+        execution = execute_plan(plan)
+    elif not verify_execution_record(plan, execution):
+        raise ValueError('Execution record was not generated by this host for this exact plan, or was modified.')
     issues = list(execution.issues)
     raw = plan_data(plan)
     steps = raw.get('steps', []) if isinstance(raw, dict) and isinstance(raw.get('steps'), list) else []
@@ -73,45 +191,8 @@ def check_inputs(question: QuestionInput, plan: CalculationPlan | dict,
                 continue
             kind = operand.get('kind')
             if kind == 'document':
-                eid, value = operand.get('evidence_id'), operand.get('value')
-                if not isinstance(eid, str):
-                    units.append(None)
-                    continue  # Already reported by the input schema.
-                if eid not in evidence:
-                    issue('unknown_evidence', 'Choose an existing original Evidence ID.', evidence_id=eid, operand_index=index)
-                    failed = True
-                else:
-                    if eid not in provided:
-                        issue('evidence_not_provided', 'Retrieve this evidence before using its value.', evidence_id=eid, operand_index=index)
-                        failed = True
-                    content = evidence[eid].raw_content
-                    texts = content if isinstance(content, list) else [content]
-                    candidates = []
-                    for column, text in enumerate(texts):
-                        numbers = extract_numbers(text)
-                        if header is not None and eid in header_info['linked_ids']:
-                            label_unit = explicit_unit_label(header.raw_content[column])
-                            if label_unit:
-                                if header.evidence_id in provided:
-                                    numbers = [n.model_copy(update={'unit': label_unit}) if n.unit is None else n for n in numbers]
-                                elif any(n.unit is None for n in numbers):
-                                    issue('unit_context_not_provided', 'Retrieve the explicit unit header before relying on its unit.',
-                                          status='unverifiable', evidence_id=header.evidence_id, operand_index=index)
-                        candidates.extend(numbers)
-                    matches = [n for n in candidates if same_number(n.value, value)]
-                    if type(value) in (int, float) and not matches:
-                        issue('value_mismatch', 'The complete numeric literal does not match the selected value; percentages retain their displayed value.',
-                            evidence_id=eid, operand_index=index,
-                            details={'selected_value': value, 'candidates': [n.model_dump() for n in candidates]})
-                        failed = True
-                    elif matches:
-                        possible_units = {n.unit for n in matches}
-                        if len(possible_units) == 1:
-                            unit = next(iter(possible_units))
-                        else:
-                            issue('ambiguous_value_unit', 'Equal values occur with different or missing units; the row/sentence ID alone cannot disambiguate.',
-                                  status='unverifiable', evidence_id=eid, operand_index=index,
-                                  details={'matches': [n.model_dump() for n in matches]})
+                unit, bad = _document_unit(operand, evidence, provided, header_info, header, issue, index)
+                failed |= bad
             elif kind == 'constant':
                 issue('constant_provenance_unverifiable', 'A constant cannot prove a document value or conversion factor. Review its purpose; do not disguise document numbers as constants.',
                       status='unverifiable', operand_index=index, details={'value': operand.get('value')})

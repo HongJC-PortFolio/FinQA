@@ -1,8 +1,8 @@
 """Shared prompt-JSON action contract, separate from existing schemas."""
 
 from typing import Annotated, Literal
-from pydantic import Field, RootModel
-from .schemas import SchemaModel, CalculationPlan, AgentResult
+from pydantic import Field, RootModel, model_validator
+from .schemas import SchemaModel, CalculationPlan, AgentResult, DocumentOperand
 from .output_parser import ParseResult, parse_json, validate_schema
 
 
@@ -11,15 +11,32 @@ class SearchArgs(SchemaModel):
 
 
 class ReadArgs(SchemaModel):
-    evidence_id: str
+    evidence_id: str | None = None
+    evidence_ids: list[str] | None = None
+
+    @model_validator(mode='after')
+    def one_mode(self):
+        if (self.evidence_id is None) == (self.evidence_ids is None):
+            raise ValueError('Supply exactly one of evidence_id and evidence_ids.')
+        return self
 
 
 class PlanArgs(SchemaModel):
     plan: CalculationPlan
 
 
-class CheckArgs(PlanArgs):
+class CheckArgs(SchemaModel):
+    plan: CalculationPlan | None = None
+    direct_operand: DocumentOperand | None = None
     final_result: AgentResult | None = None
+
+    @model_validator(mode='after')
+    def check_mode(self):
+        if self.plan is not None and self.direct_operand is not None:
+            raise ValueError('Choose plan or direct_operand, not both.')
+        if self.plan is None and self.direct_operand is None and self.final_result is None:
+            raise ValueError('Supply a plan, direct operand, or final result.')
+        return self
 
 
 class ToolAction(SchemaModel):
@@ -39,6 +56,26 @@ class Action(RootModel[Annotated[ToolAction | FinalAction, Field(discriminator='
 
 ARGUMENT_SCHEMAS = dict(search_evidence=SearchArgs, read_evidence=ReadArgs,
                         execute_plan=PlanArgs, check_inputs=CheckArgs)
+
+
+class PlannedResponse(SchemaModel):
+    kind: Literal['plan']
+    plan: CalculationPlan
+    unit: str | None = None
+
+
+class DirectResponse(SchemaModel):
+    kind: Literal['direct']
+    operand: DocumentOperand
+    unit: str | None = None
+
+
+class InsufficientResponse(SchemaModel):
+    kind: Literal['insufficient_evidence']
+
+
+class PlanResponse(RootModel[Annotated[PlannedResponse | DirectResponse | InsufficientResponse, Field(discriminator='kind')]]):
+    pass
 
 
 def parse_action(raw: str):

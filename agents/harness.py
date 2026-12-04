@@ -84,11 +84,20 @@ class Session:
     result: AgentResult | None = None
     reason: str | None = None
     pending: object = None
+    experiment: bool = True
+    repair_count: int = 0
+    last_execution: object = None
+    last_checked_execution: object = None
+    repair_tracking: dict | None = None
 
     def __post_init__(self):
-        self.counter = CallCounter()
+        self.counter = CallCounter() if self.experiment else None
         # Explicit local manager. No tracing service or API client is configured.
-        self.manager = CallbackManager([self.counter, *self.callbacks])
+        self.manager = CallbackManager([self.counter, *self.callbacks]) if self.experiment else None
+
+    def record(self, event):
+        if self.experiment:
+            self.history.append(event)
 
     @property
     def final_only(self):
@@ -106,13 +115,13 @@ class Session:
             self.fail('llm_budget_exhausted')
             return None
         self.attempts += 1
-        run = self.manager.on_llm_start({'name': 'QwenEngine'}, [dumps(self.messages)])[0]
+        run = self.manager.on_llm_start({'name': 'QwenEngine'}, [dumps(self.messages)])[0] if self.manager else None
         try:
             generated = self.engine.generate(copy.deepcopy(self.messages))
         except Exception as exc:
             # Unexpected adapter exception has unknown costs, not an invented call.
-            run.on_llm_error(exc)
-            self.history.append(dict(event='system_error', code='engine_exception', message=str(exc), costs_unknown=True))
+            if run: run.on_llm_error(exc)
+            self.record(dict(event='system_error', code='engine_exception', message=str(exc), costs_unknown=True))
             self.fail('engine_exception')
             return None
         self.accumulator.add(generated.metrics)
@@ -121,11 +130,11 @@ class Session:
             self.queued_evidence.clear()
         response = LLMResult(generations=[[Generation(text=generated.raw_response or '')]],
                              llm_output=asdict(generated.metrics))
-        if generated.error:
+        if generated.error and run:
             run.on_llm_error(RuntimeError(generated.error.message), response=response)
-        else:
+        elif run:
             run.on_llm_end(response)
-        self.history.append(dict(event='llm', attempt=self.attempts, **asdict(generated)))
+        self.record(dict(event='llm', attempt=self.attempts, **asdict(generated)))
         if generated.raw_response is not None:
             self.messages.append({'role': 'assistant', 'content': generated.raw_response})
         if generated.error:
@@ -133,14 +142,15 @@ class Session:
             return None
         return generated.raw_response or ''
 
-    def dispatch(self, action):
+    def dispatch(self, action, *, host_execution=None):
         """Validated allowlisted call; no LLM-supplied question/delivery history."""
         if self.tool_calls >= MAX_TOOL_CALLS:
             return dict(error=dict(code='tool_budget_exhausted', message='No tool executed.'))
         name, args = action.tool, action.arguments
         self.tool_calls += 1
-        run = self.manager.on_tool_start({'name': name}, dumps(args))
+        run = self.manager.on_tool_start({'name': name}, dumps(args)) if self.manager else None
         started = self.clock()
+        processed_count = None
         try:
             if name == 'search_evidence':
                 evidence = tools.search_evidence(self.question, **args)
@@ -149,46 +159,76 @@ class Session:
             elif name == 'read_evidence':
                 value = tools.read_evidence(self.question, **args)
                 output = value.model_dump()
-                ids = {e.evidence_id for e in [value.evidence, value.header, *value.context] if e is not None}
+                if isinstance(value.evidence, list):
+                    ids = {e.evidence_id for e in value.evidence}
+                    processed_count = value.processed_count
+                else:
+                    ids = {e.evidence_id for e in [value.evidence, value.header, *value.context] if e is not None}
+                    processed_count = 1
             elif name == 'execute_plan':
-                output, ids = tools.execute_plan(**args).model_dump(), set()
+                self.last_execution = tools.execute_plan(**args)
+                output, ids = self.last_execution.model_dump(), set()
             elif name == 'check_inputs':
-                output = tools.check_inputs(self.question, provided_evidence_ids=set(self.provided), **args).model_dump()
+                if host_execution is None and args.get('plan') is not None:
+                    from .tools.execute_plan import verify_execution_record
+                    for candidate in (self.last_execution, self.last_checked_execution):
+                        if verify_execution_record(args['plan'], candidate):
+                            host_execution = candidate
+                            break
+                trusted = {'execution': host_execution} if host_execution is not None else {}
+                checked = tools.check_inputs(self.question, provided_evidence_ids=set(self.provided), **args, **trusted)
+                self.last_checked_execution = checked.execution
+                output = checked.model_dump()
                 ids = set()
             else:
                 raise ValueError('Tool not allowlisted')
             elapsed = self.clock() - started
-            run.on_tool_end(output)
+            if run: run.on_tool_end(output)
         except Exception as exc:
             elapsed = self.clock() - started
             output, ids = dict(error=dict(code='tool_exception', message=f'{type(exc).__name__}: {exc}')), set()
-            run.on_tool_error(exc)
+            if run: run.on_tool_error(exc)
         if name == 'check_inputs': self.validation_latency += elapsed
         else: self.tool_latency += elapsed
-        self.history.append(dict(event='tool', tool=name, arguments=copy.deepcopy(args), output=output, latency=elapsed))
+        self.record(dict(event='tool', tool=name, arguments=copy.deepcopy(args), output=output,
+                         latency=elapsed, processed_evidence_count=processed_count))
         self.queued_evidence.update(ids)
         return dict(tool=name, result=output)
 
 
 def finish(session, monitor, started):
+    if session.repair_tracking is not None:
+        from .verification import close_repair
+        close_repair(session)
     memory = monitor.stop()
     result = session.result or AgentResult(status='failed', answer=None)
     metrics = session.accumulator.snapshot(total_latency=0.0, tool_latency=session.tool_latency,
-        validation_latency=session.validation_latency, tool_calls=session.tool_calls, repair_count=0, peak_vram=memory.peak_vram)
-    counts = vars(session.counter).copy()
-    counts['matches_engine_and_tools'] = (
-        counts['llm_calls'] == metrics.llm_calls and counts['tool_calls'] == metrics.tool_calls
-        and counts['attempts'] == session.attempts
-        and counts['input_tokens'] == metrics.input_tokens and counts['output_tokens'] == metrics.output_tokens)
+        validation_latency=session.validation_latency, tool_calls=session.tool_calls, repair_count=session.repair_count, peak_vram=memory.peak_vram)
+    counts = vars(session.counter).copy() if session.counter else {}
+    if session.counter:
+        counts['matches_engine_and_tools'] = (
+            counts['llm_calls'] == metrics.llm_calls and counts['tool_calls'] == metrics.tool_calls
+            and counts['attempts'] == session.attempts
+            and counts['input_tokens'] == metrics.input_tokens and counts['output_tokens'] == metrics.output_tokens)
     coverage = session.accumulator.coverage()
     coverage['unreported_engine_attempts'] = session.attempts - coverage['attempts']
     coverage['calls_complete'] = coverage['unreported_engine_attempts'] == 0
     outcome = AgentRun(session.question.qid, result, session.reason or 'no_final_answer', metrics,
-        coverage, memory, counts, copy.deepcopy(session.messages), copy.deepcopy(session.history), sorted(session.provided))
+        coverage, memory, counts, copy.deepcopy(session.messages) if session.experiment else [],
+        copy.deepcopy(session.history), sorted(session.provided))
     outcome.metrics = metrics.model_copy(update={'total_latency': session.clock() - started})
     return outcome
 
 
-def prepare(question, engine, messages, clock, callbacks):
+def prepare(question, engine, messages, clock, callbacks, experiment=True):
     return Session(QuestionInput.model_validate(question.model_dump()), engine, messages,
-                   clock=clock, callbacks=list(callbacks))
+                   clock=clock, callbacks=list(callbacks), experiment=experiment)
+
+
+class UnobservedMemory:
+    def start(self): return self
+    def stop(self): return MemoryResult(errors=['experiment memory sampling disabled'])
+
+
+def memory_for(experiment, monitor):
+    return (monitor if monitor is not None else GpuMemoryMonitor()) if experiment else UnobservedMemory()

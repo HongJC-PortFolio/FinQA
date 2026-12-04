@@ -2,9 +2,10 @@
 
 import time
 from .gpu_memory import GpuMemoryMonitor
-from .harness import finish, prepare
+from .harness import finish, prepare, memory_for
 from .schemas import AgentResult
 from .tools.numbers import parse_number
+from .prompt_policy import ANSWER_POLICY
 
 
 def build_p0_prompt(question):
@@ -26,6 +27,7 @@ Question:
 {question.question}
 
 Return only the final numerical answer, yes/no, or INSUFFICIENT_INFORMATION.
+{ANSWER_POLICY}
 '''
 
 
@@ -42,11 +44,11 @@ def parse_p0_response(raw):
         return AgentResult(status='failed', answer=None), dict(code='p0_output_failure', message=str(exc))
 
 
-def run_p0(question, engine, *, memory_monitor=None, callbacks=(), clock=time.perf_counter):
+def run_p0(question, engine, *, memory_monitor=None, callbacks=(), clock=time.perf_counter, experiment=True):
     started = clock()
-    session = prepare(question, engine, [{'role': 'user', 'content': build_p0_prompt(question)}], clock, callbacks)
+    session = prepare(question, engine, [{'role': 'user', 'content': build_p0_prompt(question)}], clock, callbacks, experiment)
     session.queued_evidence = {e.id for e in [*question.table, *question.text]}
-    monitor = memory_monitor if memory_monitor is not None else GpuMemoryMonitor()
+    monitor = memory_for(experiment, memory_monitor)
     monitor.start()
     try:
         raw = session.call_llm()
@@ -54,10 +56,10 @@ def run_p0(question, engine, *, memory_monitor=None, callbacks=(), clock=time.pe
             begin = clock()
             session.result, error = parse_p0_response(raw)
             session.validation_latency += clock() - begin
-            session.history.append(dict(event='p0_parse', error=error))
+            session.record(dict(event='p0_parse', error=error))
             session.reason = error['code'] if error else session.result.status
     except Exception as exc:
-        session.history.append(dict(event='system_error', code='harness_exception', message=str(exc)))
+        session.record(dict(event='system_error', code='harness_exception', message=str(exc)))
         session.fail('harness_exception')
     finally:
         outcome = finish(session, monitor, started)

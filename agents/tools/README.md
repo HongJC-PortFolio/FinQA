@@ -9,17 +9,26 @@
 
 ```python
 search_evidence(question: QuestionInput, query: str | None = None) -> list[Evidence]
-read_evidence(question: QuestionInput, evidence_id: str) -> ReadResult
+read_evidence(question: QuestionInput, evidence_id: str | None = None,
+              *, evidence_ids: list[str] | None = None) -> ReadResult | BatchReadResult
 execute_plan(plan: CalculationPlan | dict) -> ExecutionResult
-check_inputs(question: QuestionInput, plan: CalculationPlan | dict,
+check_inputs(question: QuestionInput, plan: CalculationPlan | dict | None,
              provided_evidence_ids: Collection[str],
-             final_result: AgentResult | dict | None = None) -> CheckResult
+             final_result: AgentResult | dict | None = None,
+             *, execution=None, direct_operand: DocumentOperand | dict | None = None) -> CheckResult
 ```
 
 QuestionInput은 호스트가 주입하며 파일 경로·정답·평가 프로그램을 받지 않는다.
 `provided_evidence_ids`도 호스트가 실제로 전달한 근거 ID 이력으로 관리해야 한다.
 LLM이 임의로 제공 이력을 선언하도록 노출하면 이 검증 경계가 무효가 된다.
 조회 시 반환한 header/context 역시 Agent에 실제 전달했을 때만 이력에 추가한다.
+
+Step 13 호환 확장: 개별 ID와 ID 목록은 배타적이다. Batch Read는 한 호출로 처리하고,
+중복 제거한 원본 Evidence와 요청별 header/context ID, 명확한 열 대응 및 처리 ID 수를 반환한다.
+`execution`은 Python이 생성한 정확한 계획/실행 기록의 receipt를 검증한 뒤 계산 재실행만
+생략하는 호스트 전용 인자다. LLM JSON 기록은 신뢰하지 않는다. 기존 기록 없는 호출도 유지한다.
+`plan=None`은 직접 조회 검증이며 `CheckResult.execution=None`이다. 원본 출처/수치/단위 검사는
+계속 수행한다. 자세한 경계와 Agent 집계 정책은 [Step 13](../../docs/strategies.md)을 참조한다.
 
 검색은 기존 R5-Y4-C4 및 K=10 고정이다. 질의가 없으면 원본 질문을 사용한다.
 순서가 순위를 나타내며 점수·진단 정보는 반환하지 않는다. 검색기의 원본 Evidence 복사본만 반환한다.

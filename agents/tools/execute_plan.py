@@ -1,9 +1,27 @@
 """Fixed arithmetic interpreter. No code evaluation or operation registration."""
 
 import math
+import hashlib
+import hmac
+import json
+import secrets
 from pydantic import ValidationError
 from agents.schemas import CalculationPlan, CalculationStep, ResultOperand
-from .models import ExecutionResult, Issue, StepResult
+from .models import ExecutionResult, Issue, StepResult, diagnostic_snapshot
+
+_RECEIPT_KEY = secrets.token_bytes(32)
+
+
+def _receipt(plan, result):
+    payload = json.dumps(diagnostic_snapshot({'plan': plan_data(plan), 'execution': result.model_dump()}),
+                         sort_keys=True, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
+    return hmac.new(_RECEIPT_KEY, payload.encode('utf-8'), hashlib.sha256).hexdigest()
+
+
+def verify_execution_record(plan, result):
+    """Process-local host receipt; JSON reconstruction or mutation loses trust."""
+    return (isinstance(result, ExecutionResult) and result._receipt is not None
+            and hmac.compare_digest(result._receipt, _receipt(plan, result)))
 
 
 _ARITY = {name: 2 for name in ('add', 'subtract', 'multiply', 'divide', 'power',
@@ -144,5 +162,7 @@ def execute_plan(plan: CalculationPlan | dict) -> ExecutionResult:
         rows.append(StepResult(step_id=step.step_id, operator=step.operator, inputs=inputs,
                                status=status, result=result, issues=errors))
         issues.extend(errors)
-    return ExecutionResult(status='error' if issues else 'ok',
+    outcome = ExecutionResult(status='error' if issues else 'ok',
         result=rows[-1].result if rows and not issues else None, steps=rows, issues=issues)
+    outcome._receipt = _receipt(plan, outcome)
+    return outcome

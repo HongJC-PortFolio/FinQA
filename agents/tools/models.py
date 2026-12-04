@@ -2,7 +2,7 @@
 
 from typing import Literal
 import math
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, PrivateAttr
 from agents.schemas import Evidence, Number, SchemaModel
 
 
@@ -54,6 +54,23 @@ class ReadResult(SchemaModel):
     issues: list[Issue] = Field(default_factory=list)
 
 
+class BatchReadItem(SchemaModel):
+    requested_id: str
+    evidence_id: str | None = None
+    header_id: str | None = None
+    context_ids: list[str] = Field(default_factory=list)
+    column_bindings: list[dict] = Field(default_factory=list)
+    issues: list[Issue] = Field(default_factory=list)
+
+
+class BatchReadResult(SchemaModel):
+    requested_ids: list[str]
+    processed_count: int
+    evidence: list[Evidence]
+    items: list[BatchReadItem]
+    units: list[UnitObservation]
+
+
 class StepResult(SchemaModel):
     step_id: str
     operator: str
@@ -64,6 +81,13 @@ class StepResult(SchemaModel):
 
 
 class ExecutionResult(SchemaModel):
+    _receipt: str | None = PrivateAttr(default=None)
+
+    def __eq__(self, other):
+        # Receipt is process-local provenance, not part of the public JSON value.
+        if not isinstance(other, ExecutionResult):
+            return NotImplemented
+        return self.model_dump() == other.model_dump()
     status: Literal['ok', 'error']
     result: Number | Literal['yes', 'no'] | None = None
     steps: list[StepResult] = Field(default_factory=list)
@@ -73,7 +97,7 @@ class ExecutionResult(SchemaModel):
 class CheckResult(SchemaModel):
     status: Literal['valid', 'invalid', 'partial']
     issues: list[Issue]
-    execution: ExecutionResult
+    execution: ExecutionResult | None
     repair_context: dict
 
     @field_validator('repair_context', mode='before')
