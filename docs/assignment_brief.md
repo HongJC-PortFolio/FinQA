@@ -35,7 +35,19 @@
 - 외부 API 사용 −25
 - 파이프라인별 모델 상이 −15
 
-## 현재 저장소와의 대응 (2026-12-05, main `a924c4d` 기준)
+## 결과 보고표 만들기 (분석 단계)
+
+`experiments.runner_analysis`와 `agent_runner export`가 끝난 뒤, GPU 없이 실행한다.
+
+```bash
+python -m experiments.report_table ANALYSIS_DIR EXPORT_DIR report.md   # report.md는 새 파일이어야 함
+```
+
+- 입력: `ANALYSIS_DIR/analysis.json`(공식 채점기 요약), `EXPORT_DIR/metrics.csv`(실행별 지표). 정답 파일은 열지 않는다.
+- 최대 VRAM은 실행별 `peak_vram`(십진 MB)의 최댓값을 GB로 환산한다. 측정하지 못한 실행은 제외하고 건수를 표에 적는다.
+- 테스트: `python -m unittest discover -s tests -p test_report_table.py`
+
+## 현재 저장소와의 대응 (2026-12-05, main `a924c4d` 기준 + 이 브랜치의 report_table)
 코드를 읽고 검색한 결과이며 실행으로 확인한 것은 아니다(이 점검 환경에는 의존 패키지가 없어 테스트를 돌리지 않았다).
 
 | PDF 요구 | 저장소 | 상태 |
@@ -47,6 +59,7 @@
 | 평가 세트 고정 | `data_processed/manifest.json` 해시 | 대응됨 |
 | 실행 방식 하나로 고정 | transformers + bitsandbytes nf4가 쓰이나 이를 기록한 결정 문서 없음 | 결정 기록 필요 |
 | 같은 서빙 방식의 시간 측정 | 조건 간 `total_latency` 구성이 같은지 미확인 | 검토 필요 |
-| 보고 문장(Δ, ×k, ×t, VRAM) | 이를 계산하는 분석 코드 없음(`reports/`는 "분석 후") | 미구현 |
-| 절제 표 | 조건 이름 통일(Q06)·README 반영(Q07) 미완 | 미완 |
+| 조건별 평균 비교표 | `experiments/runner_analysis.py`가 `comparison.csv`(조건별 정확도·평균 비용)를 만듦. 최대 VRAM·최대 컨텍스트, 유형별 값, 회차 변동, P1 대비 비율은 없음 | 부분 대응 |
+| 보고 문장(Δ, ×k, ×t, VRAM)·절제표 | `experiments/report_table.py`가 `analysis.json`과 `metrics.csv`로 결과표, P1 대비 문장, 절제표(B = M − P1+A, A = M − P1+B)를 만듦. 합성 데이터 테스트만 통과했고 실제 실행 결과로는 돌려 보지 않음 | 구현됨, 실전 미검증 |
+| 조건 이름 | 코드는 `P0, P1, P1+A, P1+B, M`(`experiments/runner_config.py`), README는 `M−B, M−A`로 표기. Q06·Q07 미결 | 미완 |
 | 외부 API 미사용 | 검색한 범위에서 외부 모델 호출 없음, 전체 정독은 하지 않음 | 부분 확인 |
