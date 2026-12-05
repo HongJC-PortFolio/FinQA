@@ -58,7 +58,8 @@ python -m experiments.report_table ANALYSIS_DIR EXPORT_DIR report.md   # report.
 | 3회 평균 | 92문항 × 5조건 × 3회 설계(PR #10) | 설계됨, 본실험 미실행 |
 | 평가 세트 고정 | `data_processed/manifest.json` 해시 | 대응됨 |
 | 실행 방식 하나로 고정 | transformers + bitsandbytes nf4가 쓰이나 이를 기록한 결정 문서 없음 | 결정 기록 필요 |
-| 같은 서빙 방식의 시간 측정 | 조건 간 `total_latency` 구성이 같은지 미확인 | 검토 필요 |
+| 같은 서빙 방식의 시간 측정 | 모든 에이전트가 `monitor.start()` 앞에서 시계를 시작하고 `monitor.stop()` 뒤에 `total_latency`를 계산해(`agents/harness.py` `finish`), 모니터 시작·종료 시간이 모든 조건에 같은 상수로 포함됨. 조건 간 비교는 공정하나 빠른 조건의 ×t를 1에 가깝게 함. 크기는 미측정(`notebooks/08_Dev_DryRun.ipynb`가 T4에서 측정) | 확인됨(크기 미측정) |
+| dev 드라이런 | `notebooks/08_Dev_DryRun.ipynb`, `experiments/dev_dryrun.py`(사용법은 `docs/dev_dryrun.md`). 실제 dev 파일·manifest를 가짜 엔진으로 Runner → analyze → report_table까지 통과시키는 CPU 리허설 테스트 있음. T4 실행은 아직 안 함 | 준비됨, 실행 전 |
 | 조건별 평균 비교표 | `experiments/runner_analysis.py`가 `comparison.csv`(조건별 정확도·평균 비용)를 만듦. 최대 VRAM·최대 컨텍스트, 유형별 값, 회차 변동, P1 대비 비율은 없음 | 부분 대응 |
 | 보고 문장(Δ, ×k, ×t, VRAM)·절제표 | `experiments/report_table.py`가 `analysis.json`과 `metrics.csv`로 결과표, P1 대비 문장, 절제표(B = M − P1+A, A = M − P1+B)를 만듦. 합성 데이터 테스트만 통과했고 실제 실행 결과로는 돌려 보지 않음 | 구현됨, 실전 미검증 |
 | 조건 이름 | 코드는 `P0, P1, P1+A, P1+B, M`(`experiments/runner_config.py`), README는 `M−B, M−A`로 표기. Q06·Q07 미결 | 미완 |

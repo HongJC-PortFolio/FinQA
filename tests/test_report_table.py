@@ -125,7 +125,7 @@ class ReportTableTests(unittest.TestCase):
         text = report_table.render(self.analysis, self.rows)
         for heading in ('## 1. 조건별 결과', '## 2. P1 대비 보고 문장', '## 3. 절제', '## 4. 해석 주의'):
             self.assertIn(heading, text)
-        self.assertIn('확인 전', text)
+        self.assertIn('모니터 시작·종료 시간이 모든 조건에 같은 상수', text)
         self.assertNotIn('데이터 경고', text)
 
     def test_missing_base_or_ablation_conditions_degrade_gracefully(self):
