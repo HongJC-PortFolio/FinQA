@@ -39,10 +39,10 @@ class GraphState(TypedDict):
     session: Session
 
 
-def decide(state: GraphState):
+def decide(state: GraphState, *, force_final=False):
     session = state['session']
     session.pending = None
-    final_only = session.final_only
+    final_only = session.final_only or force_final
     if final_only:
         session.messages.append({'role': 'user', 'content': 'Execution budget: this call permits only a final action. No tool may run. Return answered, insufficient_evidence, or failed according to the information available; exhaustion alone is not insufficient evidence.'})
     raw = session.call_llm()

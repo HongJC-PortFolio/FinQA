@@ -222,9 +222,11 @@ class BTests(unittest.TestCase):
         script = [tool('read_evidence', evidence_id='table_20')] * 6 + [
             tool('execute_plan', plan=plan(step('a', 'abs', doc(100)))), final(100, unit='$')]
         result, engine = invoke(run_p1_b, script)
-        self.assertEqual(result.result.status, 'failed')
-        self.assertEqual(result.termination_reason, 'required_tool_budget_exhausted')
-        self.assertEqual((result.metrics.tool_calls, len(engine.inputs)), (8, 8))
+        self.assertEqual(result.result.status, 'answered')
+        self.assertEqual(result.termination_reason, 'validated_final_answered')
+        self.assertEqual((result.metrics.tool_calls, len(engine.inputs)), (7, 8))
+        self.assertFalse(any(e.get('tool') == 'execute_plan' for e in result.history if e['event'] == 'tool'))
+        self.assertEqual([e['tool'] for e in result.history if e['event'] == 'tool'][-1], 'check_inputs')
         result, engine = invoke(run_p1_b, ['bad json'] * 7 + [final(99, unit='$', evidence_ids=['table_20'])])
         self.assertEqual(result.termination_reason, 'repair_budget_exhausted')
         self.assertEqual((len(engine.inputs), result.metrics.repair_count), (8, 0))

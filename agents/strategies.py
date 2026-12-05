@@ -1,6 +1,7 @@
 """P1+B and M share checks/repair; M reuses the plan-once A graph."""
 
 from dataclasses import dataclass
+import copy
 import time
 from typing import TypedDict
 from langgraph.graph import StateGraph, START, END
@@ -11,6 +12,8 @@ from .p1 import build_p1_messages, decide
 from .plan_once import run_plan_once, execute_node, parse_response, tool_call
 from .verification import validate, validate_work, request_repair, close_repair
 from .output_parser import normalize_output, validate_schema
+from .llm_engine import MAX_TOOL_CALLS
+from .tools.execute_plan import verify_execution_record
 
 
 def verify_m(state):
@@ -48,11 +51,25 @@ def run_m(question, engine, *, experiment=True, memory_monitor=None, callbacks=(
 class ReactWork:
     plan: dict | None = None
     execution: object = None
+    final_only: bool = False
 
 
 class BState(TypedDict):
     session: Session
     work: ReactWork
+
+
+def remember_calculation(state, plan, execution):
+    """Only a matching host record may replace the pair, including failed executions."""
+    if plan is None:
+        return True
+    snapshot = copy.deepcopy(plan)
+    if not verify_execution_record(snapshot, execution):
+        state['session'].record(dict(event='system_error', code='calculation_record_mismatch'))
+        state['session'].fail('calculation_record_mismatch')
+        return False
+    state['work'].plan, state['work'].execution = snapshot, execution
+    return True
 
 
 def final_check(state, candidate):
@@ -65,7 +82,7 @@ def final_check(state, candidate):
 
 def b_decide(state):
     session = state['session']
-    decide(state)  # Preserve ordinary ReAct JSON/schema error behavior.
+    decide(state, force_final=state['work'].final_only or session.tool_calls >= MAX_TOOL_CALLS - 1)
     if session.result is None or not (session.reason or '').startswith('llm_final_'):
         return state
     candidate = session.result
@@ -101,11 +118,20 @@ def b_tool(state):
     session, work = state['session'], state['work']
     action = session.pending
     session.pending = None
+    required = 3 if action.tool == 'execute_plan' else 2  # tool + automatic check + final check
+    if session.tool_calls + required > MAX_TOOL_CALLS:
+        work.final_only = True
+        notice = dict(code='final_validation_budget_reserved', tool=action.tool,
+                      message='Tool not executed. Return a final action using existing evidence; final validation is reserved.')
+        session.record(dict(event='tool_deferred', **notice))
+        session.observe(notice)
+        return state
     output = tool_call(session, action.tool, action.arguments)
     if output is None:
         return state
     if action.tool == 'check_inputs':
-        work.plan, work.execution = action.arguments.get('plan'), session.last_checked_execution
+        if not remember_calculation(state, action.arguments.get('plan'), session.last_checked_execution):
+            return state
         if output['status'] == 'invalid':
             # A voluntarily requested check must not become an uncounted repair path.
             raw = request_repair(session, output, target=action.arguments,
@@ -122,15 +148,17 @@ def b_tool(state):
             output = tool_call(session, 'check_inputs', parsed.value.model_dump())
             if output is None:
                 return state
-            work.plan = parsed.value.plan.model_dump() if parsed.value.plan is not None else None
-            work.execution = session.last_checked_execution
+            if not remember_calculation(state, parsed.value.plan.model_dump() if parsed.value.plan is not None else None,
+                                        session.last_checked_execution):
+                return state
             if output['status'] == 'invalid':
                 session.fail('repair_validation_failed')
             close_repair(session)
         return state
     if action.tool != 'execute_plan':
         return state
-    work.plan, work.execution = action.arguments['plan'], session.last_execution
+    if not remember_calculation(state, action.arguments['plan'], session.last_execution):
+        return state
     checked = validate(session, plan=work.plan, execution=work.execution)
     if checked is None or checked[0] != 'failed':
         return state
@@ -144,11 +172,12 @@ def b_tool(state):
     if not isinstance(repaired, PlannedResponse):
         session.fail('repair_requires_entire_plan')
         return state
-    work.plan = repaired.plan.model_dump()
-    output = tool_call(session, 'execute_plan', {'plan': work.plan})
+    repaired_plan = repaired.plan.model_dump()
+    output = tool_call(session, 'execute_plan', {'plan': repaired_plan})
     if output is None:
         return state
-    work.execution = session.last_execution
+    if not remember_calculation(state, repaired_plan, session.last_execution):
+        return state
     checked = validate(session, plan=work.plan, execution=work.execution)
     if checked is not None and checked[0] == 'failed':
         session.fail('repair_validation_failed')
