@@ -20,6 +20,14 @@ from statistics import mean
 MAIN_QUESTIONS = 92
 MAIN_REPETITIONS = 3
 CONDITIONS = ['P0', 'P1', 'P1+A', 'P1+B', 'M']
+PINNED_GPU_PACKAGES = (
+    'transformers==5.24.0',
+    'accelerate==1.16.0',
+    'bitsandbytes==0.50.2',
+    'tokenizers==0.23.3',
+    'huggingface-hub==1.33.0',
+    'pydantic==2.14.4',
+)
 
 
 def first_qids(repo, count):
@@ -29,7 +37,7 @@ def first_qids(repo, count):
     return qids[:count]
 
 
-def dev_config(repo, output, *, revision='main', question_ids=None, resume=False):
+def dev_config(repo, output, *, revision='main', question_ids=None, resume=False, cache_policy='none'):
     """RunnerConfig dict for a dev dry run over all five conditions, repetition 1."""
     repo = Path(repo)
     return dict(
@@ -37,9 +45,9 @@ def dev_config(repo, output, *, revision='main', question_ids=None, resume=False
         dataset_manifest=(repo / 'data_processed' / 'manifest.json').as_posix(),
         output=str(output), revision=revision, local_files_only=False,
         conditions=list(CONDITIONS), repetitions=[1], question_ids=question_ids,
-        # Dry-run-only choices. warmup_calls >= 1 keeps CUDA initialisation out of the first item.
+        # order/seed/warmup_calls match D09; cache_policy defaults to 'none' and can be set to 'gc_cuda' for #2 VRAM pilot.
         order='random', seed=42, warmup_calls=1, warmup_prompt='Reply with the number 1.',
-        cache_policy='none', synchronize=True, memory_interval_seconds=0.1,
+        cache_policy=cache_policy, synchronize=True, memory_interval_seconds=0.1,
         gpu_device=0, nvidia_device='0', main_experiment=False, policies_confirmed=False,
         resume=resume)
 

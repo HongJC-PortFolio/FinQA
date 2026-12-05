@@ -100,6 +100,28 @@ class SummaryTests(unittest.TestCase):
         self.assertIsNotNone(re.search(r"COMMIT = '[0-9a-f]{40}'", settings))
         self.assertNotIn('REPLACE', settings)
 
+    def test_dev_config_cache_policy_override(self):
+        default = dev_dryrun.dev_config(ROOT, '/tmp/out')
+        gc_cuda = dev_dryrun.dev_config(ROOT, '/tmp/out', cache_policy='gc_cuda')
+        self.assertEqual(default['cache_policy'], 'none')
+        self.assertEqual(gc_cuda['cache_policy'], 'gc_cuda')
+        self.assertEqual((gc_cuda['order'], gc_cuda['seed'], gc_cuda['warmup_calls']), ('random', 42, 1))
+
+    def test_notebooks_pin_team_repo_and_d10_packages(self):
+        for name in ('06_Experiment_Runner.ipynb', '07_Experiment_Analysis.ipynb', '08_Dev_DryRun.ipynb'):
+            path = ROOT / 'notebooks' / name
+            data = json.loads(path.read_text(encoding='utf-8'))
+            self.assertEqual(data['nbformat'], 4)
+            code = '\n'.join(''.join(c['source']) for c in data['cells'] if c['cell_type'] == 'code')
+            for cell in data['cells']:
+                if cell['cell_type'] == 'code':
+                    compile(''.join(cell['source']), str(path), 'exec')
+                    self.assertEqual(cell['outputs'], [])
+            self.assertIn("REPO_URL = 'https://github.com/reangma/finQA.git'", code)
+            self.assertNotIn('HongJC-PortFolio', code)
+            for spec in dev_dryrun.PINNED_GPU_PACKAGES:
+                self.assertIn(spec, code)
+
 
 @unittest.skipUnless(HAVE_DEPS, 'needs pydantic, langgraph, langchain-core')
 class RehearsalTests(unittest.TestCase):
