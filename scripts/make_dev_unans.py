@@ -76,8 +76,9 @@ QID_START = 31            # D031부터
 # D06의 "지운 값(정답 계산에 쓰인 값)"은 계산 입력(목표 b)이다. 목표 a는 검수자 참고용으로만 남긴다.
 ANSWER_FILTER = True
 # 사람 검수에서 부적합 판정을 받은 원본 finqa_id (비어 있으면 아직 검수 전)
-# 현금 증감 = 영업 + 투자 + 재무 항등식으로 지운 투자활동 현금이 남은 행에서 복원됨 (|7385-2982-154|=4249, 3개 항)
-REVIEW_REJECTED: list = ["UNP/2014/page_35.pdf-1"]
+# - UNP/2014/page_35.pdf-1: 현금 증감 = 영업 + 투자 + 재무 항등식으로 지운 투자활동 현금이 남은 행에서 복원됨 (|7385-2982-154|=4249, 3개 항)
+# - SYY/2019/page_9.pdf-2: totals 100% - 나머지 4개 고객군 행(9+9+8+12=38%, 8+8+9+13=38%)으로 restaurants 62%, 62% -> 변화량 0% 완전 복원 (5개 항)
+REVIEW_REJECTED: list = ["UNP/2014/page_35.pdf-1", "SYY/2019/page_9.pdf-2"]
 
 OUT_FILES = ["dev_unans_questions.jsonl", "dev_unans_answers.jsonl",
              "dev_unans_review.csv", "dev_unans_manifest.json"]
