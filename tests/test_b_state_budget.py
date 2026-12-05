@@ -67,7 +67,7 @@ class BStateBudgetTests(unittest.TestCase):
     def test_execute_repair_updates_both_without_reexecuting_in_checker(self):
         bad=plan(step('bad','divide',const(1),const(0)))
         good=plan(step('fixed','abs',const(4)))
-        state=self.state([planned(good)])
+        state=self.state([json.dumps({'plan':good})])
         with patch('agents.tools.check_inputs.execute_plan',side_effect=AssertionError('must reuse')):
             self.call(state,tool('execute_plan',plan=bad))
         self.assertEqual(state['work'].plan,good)

@@ -5,7 +5,7 @@ import unittest
 
 from agents.schemas import AgentResult, CalculationPlan, QuestionInput
 from agents.tools import search_evidence, read_evidence, execute_plan, check_inputs
-from agents.tools.numbers import parse_number, extract_numbers
+from agents.tools.numbers import parse_number, extract_numbers, canonical_unit, explicit_unit_label
 from experiments.retrieval_fusion.retrieval_methods import Condition, build_index, search
 
 
@@ -75,7 +75,7 @@ class ToolTests(unittest.TestCase):
         cases = [('-12', -12, None), ('+.455', .455, None), ('−.455', -.455, None),
             ('1,234.50', 1234.5, None), ('($1,234.50)', -1234.5, '$'),
             ('$-12', -12, '$'), ('5%', 5, '%'), ('5 percent', 5, '%'),
-            ('2 million', 2, 'million'), ('2 USD millions', 2, 'usd million'),
+            ('2 million', 2, 'million'), ('2 USD millions', 2, '$ million'),
             ('100 EUR', 100, 'eur'), ('¥100', 100, '¥')]
         for raw, value, unit in cases:
             with self.subTest(raw=raw):
@@ -89,6 +89,35 @@ class ToolTests(unittest.TestCase):
         values = [n.value for n in extract_numbers('Amounts 1,234 and 12345; malformed 1,23; abc100def.')]
         self.assertEqual(values, [1234, 12345])
         self.assertEqual([n.value for n in extract_numbers('Rate 5% and .455.')], [5, .455])
+
+    def test_dollar_aliases_and_other_currencies_unchanged(self):
+        for label in ('$', 'dollar', 'dollars', 'USD', 'usd'):
+            with self.subTest(label=label):
+                self.assertEqual(canonical_unit(label), '$')
+        self.assertEqual(canonical_unit('USD million'), '$ million')
+        self.assertEqual(explicit_unit_label('dollars in millions'), '$ million')
+        for label in ('EUR', 'GBP', 'JPY', '€', '£', '¥', 'euro', 'pound', 'yen'):
+            with self.subTest(label=label):
+                self.assertEqual(canonical_unit(label), label.lower())
+
+    def test_d07_ratio_percent_final_comparison_preserves_records(self):
+        cases = [(False, 10, '%', set()), (True, .1, None, set()),
+                 (False, .1, '%', {'final_unit_mismatch'}),
+                 (False, 10, None, {'answer_mismatch'})]
+        for percent_result, answer, unit, expected_errors in cases:
+            with self.subTest(percent_result=percent_result, answer=answer, unit=unit):
+                q = question()
+                q.table[1].cells = ['Value', '10%'] if percent_result else ['Value', '$1', '$10']
+                p = plan(step('s', 'abs', doc(10))) if percent_result else plan(step('s', 'divide', doc(1), doc(10)))
+                execution = execute_plan(p)
+                result = final(answer, unit)
+                before_execution, before_result = execution.model_dump(), result.model_dump()
+                checked = check_inputs(q, p, ['table_20'], result, execution=execution)
+                self.assertEqual({issue.code for issue in checked.issues}, expected_errors)
+                self.assertEqual(checked.status, 'invalid' if expected_errors else 'valid')
+                self.assertEqual(execution.model_dump(), before_execution)
+                self.assertEqual(checked.execution.model_dump(), before_execution)
+                self.assertEqual(result.model_dump(), before_result)
 
     def test_all_allowed_operations(self):
         cases = [('add', [3, 2], 5), ('subtract', [3, 2], 1), ('multiply', [3, 2], 6),
@@ -233,7 +262,7 @@ class ToolTests(unittest.TestCase):
         self.assertTrue(any(u.evidence_id == 'text_8' and u.unit == 'million' for u in result.units))
 
     def test_period_accounting_suffix_and_ambiguous_numeric_boundaries(self):
-        self.assertEqual([(n.value, n.unit) for n in extract_numbers('Loss was (1,200.50) dollars.')], [(-1200.5, 'dollar')])
+        self.assertEqual([(n.value, n.unit) for n in extract_numbers('Loss was (1,200.50) dollars.')], [(-1200.5, '$')])
         self.assertEqual(extract_numbers('12/31/2023 and 2023-2024'), [])
         with self.assertRaises(ValueError): parse_number('9007199254740993.1')
 

@@ -26,7 +26,7 @@ _CANDIDATE = re.compile(
     rf'(?:\s+(?:thousands?|millions?|billions?)(?!\w))?\s*\)?'
     rf'(?:\s+{_UNITS}(?!\w))?(?:\.(?=\s|$))?'
     rf'(?![\w.,/%+\-−])', re.IGNORECASE)
-_ALIASES = {'percent': '%', 'dollars': 'dollar', 'euros': 'euro', 'pounds': 'pound',
+_ALIASES = {'percent': '%', 'dollar': '$', 'dollars': '$', 'usd': '$', 'euros': 'euro', 'pounds': 'pound',
             'thousands': 'thousand', 'millions': 'million', 'billions': 'billion', 'shares': 'share'}
 
 
@@ -118,5 +118,7 @@ def same_calculated_number(left, right) -> bool:
         return False
     if left.is_integer() or right.is_integer():
         return False
-    return (math.isclose(left, right, rel_tol=RESULT_REL_TOL, abs_tol=0.0)
-            and math.isclose(left, right, rel_tol=0.0, abs_tol=RESULT_ABS_CAP))
+    if (math.isclose(left, right, rel_tol=RESULT_REL_TOL, abs_tol=0.0)
+            and math.isclose(left, right, rel_tol=0.0, abs_tol=RESULT_ABS_CAP)):
+        return True
+    return math.nextafter(left, right) == right

@@ -37,7 +37,17 @@ class NumericConsistencyTests(unittest.TestCase):
             self.assertFalse(same_calculated_number(left,right))
         self.assertTrue(same_calculated_number(10**300,10**300))
         self.assertTrue(same_calculated_number(3,3.))
-        self.assertFalse(same_calculated_number(1e12+.1,math.nextafter(1e12+.1,math.inf)))
+        self.assertTrue(same_calculated_number(1e12+.1,math.nextafter(1e12+.1,math.inf)))
+
+    def test_large_nonintegral_float_one_ulp_only(self):
+        left, right = 627442960.8199999, 627442960.82
+        self.assertEqual(math.nextafter(left, math.inf), right)
+        self.assertTrue(same_calculated_number(left, right))
+        self.assertTrue(same_calculated_number(right, left))
+        two_ulps = math.nextafter(right, math.inf)
+        self.assertGreater(two_ulps - left, 1e-12)
+        self.assertFalse(same_calculated_number(left, two_ulps))
+        self.assertFalse(same_number(left, right))
 
     def test_nan_infinity_boolean_and_strings_are_not_numbers(self):
         for value in (float('nan'),float('inf'),float('-inf'),True,False,'yes','1.9',None):

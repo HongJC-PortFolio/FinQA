@@ -236,15 +236,26 @@ def check_inputs(question: QuestionInput, plan: CalculationPlan | dict | None,
             issues.append(Issue(code='final_validation_blocked', status='blocked', message='Repair execution errors before comparing the final answer.'))
         else:
             expected = execution.result
-            agrees = final.answer == expected if isinstance(expected, str) else same_calculated_number(final.answer, expected)
-            if not agrees:
-                issues.append(Issue(code='answer_mismatch', message='Final answer must match the last step result within strict floating representation tolerance; no rounding or percentage conversion is performed.',
-                                    details={'expected': expected, 'actual': final.answer}))
             last_id = execution.steps[-1].step_id
             unit = unit_results.get(last_id)
+            percent_matches = False
+            if not isinstance(expected, str):
+                try:
+                    if unit == 'dimensionless' and final.unit is not None and canonical_unit(final.unit) == '%':
+                        percent_matches = same_calculated_number(expected * 100, final.answer)
+                    elif unit == '%' and final.unit is None:
+                        percent_matches = same_calculated_number(expected / 100, final.answer)
+                except OverflowError:
+                    pass
+            agrees = final.answer == expected if isinstance(expected, str) else same_calculated_number(final.answer, expected)
+            if not agrees and not percent_matches:
+                issues.append(Issue(code='answer_mismatch', message='Final answer must match the last step result within strict floating representation tolerance, allowing valid ratio-percentage conversions without rounding.',
+                                    details={'expected': expected, 'actual': final.answer}))
             if isinstance(expected, str):
                 if final.unit is not None:
                     issues.append(Issue(code='final_unit_mismatch', message='yes/no answers must not carry a numeric unit.'))
+            elif percent_matches:
+                pass
             elif unit is None:
                 issues.append(Issue(code='final_unit_unverifiable', status='unverifiable', message='Final unit or conversion cannot be derived from explicit operand units.'))
             elif unit == 'dimensionless':

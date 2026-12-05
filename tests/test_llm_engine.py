@@ -6,6 +6,7 @@ import sys
 import threading
 from types import SimpleNamespace
 import unittest
+import json
 from unittest.mock import Mock, patch
 
 from agents.schemas import AgentResult, CalculationPlan
@@ -43,7 +44,7 @@ class Runtime:
 class Tokenizer:
     eos_token_id = 99
     model_max_length = 4096
-    init_kwargs = {'_commit_hash': 'tokenizer-commit'}
+    init_kwargs = {'_commit_hash': 'a' * 40}
     def __init__(self, clock):
         self.clock, self.calls, self.length = clock, [], 4
         self.response = '  {"status":"answered","answer":3}  '
@@ -59,7 +60,7 @@ class Tokenizer:
 
 class Model:
     device = 'cpu'
-    config = SimpleNamespace(max_position_embeddings=4096, _commit_hash='model-commit')
+    config = SimpleNamespace(max_position_embeddings=4096, _commit_hash='a' * 40)
     def __init__(self, clock):
         self.clock, self.calls, self.evals = clock, [], 0
         self.tokens, self.failure = [10, 11, 99], None
@@ -160,8 +161,8 @@ class EngineTests(unittest.TestCase):
     def test_revision_and_library_metadata(self):
         e, _, _, _ = engine()
         data = e.metadata()
-        self.assertEqual(data['model_revision'], 'model-commit')
-        self.assertEqual(data['tokenizer_revision'], 'tokenizer-commit')
+        self.assertEqual(data['model_revision'], 'a' * 40)
+        self.assertEqual(data['tokenizer_revision'], 'a' * 40)
         self.assertIn('transformers', data['versions'])
 
     def test_no_engine_call_budget_enforcement_and_invalid_input(self):
@@ -195,15 +196,16 @@ class EngineTests(unittest.TestCase):
     def test_loader_reuses_original_quantization_without_real_imports(self):
         from agents.model_loader import load_model
         quant = Mock()
-        tokenizer, model = object(), Mock()
+        tokenizer, model = SimpleNamespace(init_kwargs={}), Mock(config=SimpleNamespace(_commit_hash=None))
         tf = SimpleNamespace(BitsAndBytesConfig=quant,
             AutoTokenizer=SimpleNamespace(from_pretrained=Mock(return_value=tokenizer)),
             AutoModelForCausalLM=SimpleNamespace(from_pretrained=Mock(return_value=model)))
-        with patch.dict(sys.modules, torch=SimpleNamespace(float16='fp16'), transformers=tf):
+        with patch.dict(sys.modules, torch=SimpleNamespace(float16='fp16'), transformers=tf), \
+                patch('agents.model_loader._snapshot_revision', return_value='a' * 40):
             self.assertEqual(load_model(revision='pinned', local_files_only=True), (tokenizer, model))
         quant.assert_called_once_with(load_in_4bit=True, bnb_4bit_quant_type='nf4', bnb_4bit_compute_dtype='fp16', bnb_4bit_use_double_quant=True)
         kwargs = tf.AutoModelForCausalLM.from_pretrained.call_args.kwargs
-        self.assertEqual((kwargs['device_map'], kwargs['dtype'], kwargs['revision']), ('auto', 'fp16', 'pinned'))
+        self.assertEqual((kwargs['device_map'], kwargs['dtype'], kwargs['revision']), ('auto', 'fp16', 'a' * 40))
         model.eval.assert_called_once()
 
     def test_imports_do_not_load_gpu_dependencies(self):
@@ -220,6 +222,40 @@ import agents.llm_engine, agents.gpu_memory, agents.output_parser, agents.measur
 
 
 class ParserTests(unittest.TestCase):
+    def test_trailing_fence_preserves_raw_and_string_content(self):
+        content = 'literal ` and ``` and \\n```'
+        payload = {'status': 'answered', 'answer': 3, 'calculation_summary': content}
+        for suffix in ('\n```', '\r\n```\r\n', '\n  ```  \n'):
+            raw = json.dumps(payload) + suffix
+            parsed = validate_schema(parse_json(raw), AgentResult)
+            self.assertIsNone(parsed.error_code)
+            self.assertEqual(parsed.raw_response, raw)
+            self.assertEqual(parsed.value.answer, 3)
+            self.assertEqual(parsed.value.calculation_summary, content)
+
+    def test_trailing_fence_does_not_repair_invalid_json(self):
+        for body in ('{} {}', 'prefix {}', '{} explanation', '{"a":',
+                     '{"a":1,"a":2}', '{"a":NaN}', '{"a":Infinity}',
+                     '{"a":-Infinity}', '{"a":1e999}', '{bad}', '{}\n```',
+                     '```json\n{}\n```', '```json\n{}\nexplanation'):
+            raw = body + '\n```'
+            with self.subTest(raw=raw):
+                parsed = parse_json(raw)
+                self.assertEqual(parsed.error_code, 'json_parse_failure')
+                self.assertEqual(parsed.raw_response, raw)
+        for raw in ('{} ```', '{}\n````', '```json\n{}'):
+            self.assertEqual(parse_json(raw).error_code, 'json_parse_failure')
+        self.assertTrue(parse_json('{"a":\n```').incomplete)
+
+    def test_trailing_fence_cannot_bypass_schema(self):
+        for body in ('[]', '3', '{"status":"answered","answer":true}',
+                     '{"status":"answered","answer":3,"extra":1}'):
+            raw = body + '\n```'
+            parsed = validate_schema(parse_json(raw), AgentResult)
+            self.assertEqual(parsed.error_code, 'schema_validation_failure')
+            self.assertIsNone(parsed.value)
+            self.assertEqual(parsed.raw_response, raw)
+
     def test_json_and_single_fence_and_schema(self):
         for raw in ('{"status":"answered","answer":3}', '```json\n{"status":"answered","answer":3}\n```'):
             parsed = parse_json(raw)

@@ -49,6 +49,8 @@ def parse_json(raw_response: str) -> ParseResult:
         if not fenced:
             return ParseResult(raw_response, error_code='json_parse_failure', message='Expected one complete JSON code block without surrounding text.', incomplete=text.count('```') == 1)
         text = fenced[1].strip()
+    elif re.search(r'\n[ \t]*```$', text):
+        text = text.rsplit('\n', 1)[0].rstrip()
     try:
         data = json.loads(text, object_pairs_hook=_pairs,
                           parse_constant=lambda value: (_ for _ in ()).throw(ValueError(f'nonfinite JSON number: {value}')))

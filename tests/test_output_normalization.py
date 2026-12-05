@@ -137,6 +137,46 @@ class NormalizationTests(unittest.TestCase):
 
 
 class NormalizationIntegrationTests(unittest.TestCase):
+    def test_a_and_m_trailing_fence_matches_plain_plan_without_extra_calls(self):
+        raw = planned(plan(step('s', 'subtract', doc(120), doc(100))), '$')
+        for function in (run_p1_a, run_m):
+            plain, _ = invoke(function, [raw])
+            fenced, engine = invoke(function, [raw + '\n```'])
+            self.assertEqual(fenced.result.model_dump(), plain.result.model_dump())
+            self.assertEqual(fenced.result.answer, 20)
+            for field in ('llm_calls', 'tool_calls', 'repair_count'):
+                self.assertEqual(getattr(fenced.metrics, field), getattr(plain.metrics, field))
+            self.assertEqual(len(engine.inputs), 1)
+            self.assertTrue(fenced.callback_counts['matches_engine_and_tools'])
+            llm = next(e for e in fenced.history if e['event'] == 'llm')
+            self.assertEqual(llm['raw_response'], raw + '\n```')
+            log = next(e for e in fenced.history if e['event'] == 'output_normalization')
+            self.assertEqual(log['raw_response'], raw + '\n```')
+            self.assertEqual(log['normalized_response'], raw + '\n```')
+            self.assertEqual(log['rules'], [])
+            self.assertFalse(log['applied'])
+            self.assertTrue(log['success'])
+
+    def test_a_and_m_invalid_trailing_plan_still_fails_without_execution(self):
+        raw = json.dumps({'kind': 'plan', 'plan': plan(step('a', 'abs', {'$ref': '#b'}))})
+        for function in (run_p1_a, run_m):
+            for suffix in ('', '\n```'):
+                with patch('agents.harness.tools.execute_plan', side_effect=AssertionError('must not calculate')):
+                    result, engine = invoke(function, [raw + suffix])
+                self.assertEqual(result.result.status, 'failed')
+                self.assertEqual(result.termination_reason, 'schema_validation_failure')
+                self.assertEqual((len(engine.inputs), result.metrics.repair_count), (1, 0))
+
+    def test_trailing_fence_keeps_action_argument_validation(self):
+        action, error = parse_action(tool('read_evidence', evidence_id='table_20') + '\n```')
+        self.assertIsNone(error)
+        plain, plain_error = parse_action(tool('read_evidence', evidence_id='table_20'))
+        self.assertIsNone(plain_error)
+        self.assertEqual(action.arguments, plain.arguments)
+        action, error = parse_action(tool('search_evidence', top_k=1) + '\n```')
+        self.assertIsNone(action)
+        self.assertEqual(error['code'], 'invalid_tool_arguments')
+
     def test_p1_and_b_share_format_processing_without_repair_calls(self):
         wrapped=json.dumps({'toolAction':{'action':'read_evidence','tool':'read_evidence','arguments':{'evidence_id':'table_20'}}})
         bare=json.dumps({'status':'answered','answer':100,'unit':'$','evidence_ids':['table_20']})

@@ -6,7 +6,7 @@ import importlib.metadata
 import time
 
 from .measurement import CallMetrics
-from .model_loader import MODEL_ID, load_model
+from .model_loader import MODEL_ID, load_model, resolved_revisions
 
 
 MAX_LLM_CALLS = 8
@@ -77,10 +77,10 @@ class QwenEngine:
                 versions[name] = importlib.metadata.version(name)
             except importlib.metadata.PackageNotFoundError:
                 versions[name] = None
-        init = getattr(self.tokenizer, 'init_kwargs', {})
+        model_revision, tokenizer_revision = resolved_revisions(self.tokenizer, self.model)
         return dict(model_id=MODEL_ID, requested_revision=getattr(self, 'requested_revision', None),
-            model_revision=getattr(getattr(self.model, 'config', None), '_commit_hash', None),
-            tokenizer_revision=init.get('_commit_hash') or getattr(self.tokenizer, '_finqa_resolved_revision', None), versions=versions,
+            model_revision=model_revision,
+            tokenizer_revision=tokenizer_revision, versions=versions,
             generation=dict(GENERATION_SETTINGS), context_limit=self.context_limit,
             max_llm_calls=MAX_LLM_CALLS, max_tool_calls=MAX_TOOL_CALLS)
 

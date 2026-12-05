@@ -6,7 +6,7 @@ import time
 from typing import TypedDict
 from langgraph.graph import StateGraph, START, END
 from langsmith import tracing_context
-from .actions import FinalAction, PlanResponse, PlannedResponse, CheckArgs, parse_action
+from .actions import FinalAction, PlanArgs, CheckArgs, parse_action
 from .harness import Session, prepare, finish, memory_for
 from .p1 import build_p1_messages, decide
 from .plan_once import run_plan_once, execute_node, parse_response, tool_call
@@ -163,16 +163,17 @@ def b_tool(state):
     if checked is None or checked[0] != 'failed':
         return state
     raw = request_repair(session, checked[1], target={'plan': work.plan},
-        response_schema=PlannedResponse.model_json_schema(), llm_needed=2, tools_needed=3)
+        response_schema=PlanArgs.model_json_schema(), llm_needed=2, tools_needed=3)
     if raw is None:
         return state
-    repaired = parse_response(session, raw)
-    if repaired is None:
+    started = session.clock()
+    parsed = normalize_output(raw, profile='plan_args', validator=lambda p: validate_schema(p, PlanArgs), record=session.record)
+    session.validation_latency += session.clock()-started
+    if parsed.error_code:
+        session.record(dict(event='repair_output_error', code=parsed.error_code, message=parsed.message))
+        session.fail('repair_output_failure')
         return state
-    if not isinstance(repaired, PlannedResponse):
-        session.fail('repair_requires_entire_plan')
-        return state
-    repaired_plan = repaired.plan.model_dump()
+    repaired_plan = parsed.value.plan.model_dump()
     output = tool_call(session, 'execute_plan', {'plan': repaired_plan})
     if output is None:
         return state

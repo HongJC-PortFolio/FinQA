@@ -14,6 +14,16 @@ from .llm_engine import MAX_TOOL_CALLS
 from .prompt_policy import ANSWER_POLICY, PLAN_OUTPUT_RULES
 
 
+def prompt_schema():
+    """PlanResponse contract for the prompt: annotations removed, all constraints kept.
+
+    Reuses the 4-2 annotation filter (title/description/$comment/examples only). Imported
+    lazily because verification imports tool_call from this module.
+    """
+    from .verification import _repair_schema
+    return _repair_schema(PlanResponse.model_json_schema())
+
+
 def planning_messages(question):
     return [{'role': 'system', 'content': '''Use only the supplied document evidence. Do not estimate missing values
 or use outside knowledge. Return one JSON response matching the schema. Build the entire
@@ -22,7 +32,7 @@ or declare insufficient_evidence. Use existing binary add/subtract/multiply/divi
 equal/max/min/log (argument, base), unary sqrt/abs. Comparisons yield yes/no.
 Preserve displayed numbers and explicit units; plan conversions explicitly. Do not round intermediate results.
 Python will execute the plan and assemble the final answer; do not generate a second final answer.
-Schema: ''' + dumps(PlanResponse.model_json_schema()) + '\n' + ANSWER_POLICY + '\n' + PLAN_OUTPUT_RULES}, {'role': 'user', 'content': question.question}]
+Schema: ''' + dumps(prompt_schema()) + '\n' + ANSWER_POLICY + '\n' + PLAN_OUTPUT_RULES}, {'role': 'user', 'content': question.question}]
 
 
 def parse_response(session, raw):

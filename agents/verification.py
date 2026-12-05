@@ -5,7 +5,50 @@ from .actions import PlanResponse, PlannedResponse, DirectResponse
 from .llm_engine import MAX_LLM_CALLS, MAX_TOOL_CALLS
 from .harness import dumps
 from .plan_once import tool_call
-from experiments.retrieval.retrieval_methods import original_evidence
+
+
+def _repair_schema(schema):
+    """Remove explanatory annotations only; keep all structural constraints/defaults."""
+    if isinstance(schema, list):
+        return [_repair_schema(item) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+    result = {}
+    for name, value in schema.items():
+        if name in ('title', 'description', '$comment', 'examples'):
+            continue
+        if name in ('properties', '$defs', 'definitions', 'patternProperties'):
+            result[name] = {key: _repair_schema(item) for key, item in value.items()}
+        elif name in ('default', 'const', 'enum'):
+            result[name] = value
+        else:
+            result[name] = _repair_schema(value)
+    return result
+
+
+def _repair_prompt(session, report, target, response_schema):
+    # Both B and M retain the original question, tool evidence and observations in
+    # session.messages. provided is updated only after an actual model call.
+    schema = _repair_schema(response_schema)
+    failures = '\n'.join('- ' + dumps(issue) for issue in report['issues']) or '- No issue details supplied.'
+    fields = ', '.join(schema.get('properties', {})) or '(see schema)'
+    required = ', '.join(schema.get('required', [])) or '(none)'
+    return (
+        'ONE REPAIR ONLY\n'
+        'Correct the listed failures. Return the ENTIRE corrected response, not a patch or an explanation.\n'
+        'Use the original question and evidence already present in this conversation. '
+        'Do not search, read more evidence, use outside knowledge, or invent missing values.\n'
+        'Available evidence IDs: ' + dumps(sorted(session.provided)) + '\n\n'
+        'FAILURES AND AFFECTED FIELDS\n'
+        'Each item identifies its code, step/operand/evidence location when known, cause and details. '
+        'Unverifiable/blocked items are limitations, not permission to guess.\n' + failures + '\n\n'
+        'CURRENT TARGET (contains the errors; do not blindly repeat it)\n' + dumps(target) + '\n\n'
+        'REQUIRED RESPONSE FORMAT\n'
+        'Top-level fields: ' + fields + '. Required: ' + required + '.\n'
+        'Return one JSON object matching the contract below. No tool-action wrapper unless this contract requires it. '
+        'Return every step of a corrected plan in order; result operands may reference earlier steps only. '
+        'Keep the existing operand kinds, operator arities and answer/status constraints.\n'
+        'Contract (annotations removed; constraints retained):\n' + dumps(schema))
 
 
 def validate(session, *, plan=None, execution=None, final_result=None, direct_operand=None):
@@ -31,11 +74,7 @@ def request_repair(session, report, *, target, response_schema, llm_needed, tool
     session.repair_count += 1
     session.repair_tracking = dict(call_index=len(session.accumulator.calls), tool_calls=session.tool_calls,
         tool_latency=session.tool_latency, validation_latency=session.validation_latency, started=session.clock())
-    payload = dict(question=session.question.question, qid=session.question.qid,
-        evidence=[e.model_dump() for e in original_evidence(session.question) if e.evidence_id in session.provided],
-        target=target, errors=report['issues'], response_schema=response_schema,
-        instruction='This is the only automatic repair for this question. Correct the entire target. No searches or reads. Use only the evidence already provided. Return only the required JSON; no tools.')
-    session.messages.append({'role': 'user', 'content': dumps({'repair_request': payload})})
+    session.messages.append({'role': 'user', 'content': _repair_prompt(session, report, target, response_schema)})
     before = dict(calls=len(session.accumulator.calls), tools=session.tool_calls, time=session.clock())
     raw = session.call_llm()
     calls = session.accumulator.calls[before['calls']:]
