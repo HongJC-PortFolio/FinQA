@@ -141,6 +141,13 @@ class ReportTableTests(unittest.TestCase):
         for fragment in ('탐색적 채점', 'M: 기대 12회 중 3회 누락', '콜백 집계 불일치 2건', '불완전한 실행 1건'):
             self.assertIn(fragment, text)
 
+    def test_warns_when_export_does_not_match_analysis(self):
+        analysis, rows = fixture()
+        rows = [r for r in rows if not (r['condition'] == 'M' and r['repetition'] == 3)]
+        text = report_table.render(analysis, rows)
+        self.assertIn('M: metrics.csv 8행, 분석의 완료 실행 12건', text)
+        self.assertNotIn('P1: metrics.csv', text)
+
     def test_cli_writes_new_file_and_refuses_overwrite(self):
         with tempfile.TemporaryDirectory() as directory:
             analysis_dir, export_dir = write_inputs(directory, *fixture())

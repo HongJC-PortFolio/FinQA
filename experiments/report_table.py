@@ -61,6 +61,7 @@ def collect(analysis, rows):
         by_type = lambda t: _mean(s['answerable']['by_type'][t]['accuracy'] for s in sums)
         stats[condition] = dict(
             repetitions=len(sums), expected=entry.get('expected'), missing=entry.get('missing', 0),
+            completed=entry.get('completed'),
             callback_mismatches=entry.get('callback_mismatches', 0),
             incomplete_measurements=entry.get('incomplete_measurements', 0),
             accuracy=_mean(accuracy),
@@ -171,6 +172,9 @@ def warnings(analysis, stats):
     for condition, s in stats.items():
         if s['missing']:
             out.append(f"{condition}: 기대 {s['expected']}회 중 {s['missing']}회 누락.")
+        if s['completed'] is not None and s['completed'] != s['runs']:
+            out.append(f"{condition}: metrics.csv {s['runs']}행, 분석의 완료 실행 {s['completed']}건. "
+                       'analysis_dir와 export_dir가 같은 실험인지 확인할 것.')
         if s['callback_mismatches']:
             out.append(f"{condition}: 콜백 집계 불일치 {s['callback_mismatches']}건.")
         if s['incomplete_measurements']:
