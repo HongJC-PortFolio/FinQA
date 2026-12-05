@@ -2,6 +2,8 @@
 
 본실험(92문항 × 5조건 × 3회 = 1,380건) 전에 **dev 30문항 × 5조건 × 1회 = 150건**을 실제 T4에서 돌려 보는 파일럿이다. 노트북은 [`notebooks/08_Dev_DryRun.ipynb`](../notebooks/08_Dev_DryRun.ipynb), 보조 코드는 [`experiments/dev_dryrun.py`](../experiments/dev_dryrun.py)다.
 
+첫 실행 결과와 본실험 전 확인할 사항은 [dev_dryrun_findings.md](./dev_dryrun_findings.md)에 있다.
+
 ## 규칙
 - `main_experiment=False`, dev 질문만 사용한다. 출력 폴더는 본실험과 섞지 않는다(Drive의 `dev_dryrun/` 아래).
 - 설정 중 `order='random'`, `warmup_calls=1`, `cache_policy='none'`, `synchronize=True`, `seed=42`는 **드라이런 전용 값**이다. 합의된 본실험 값이 아니며 `policies_confirmed`는 False로 둔다.
