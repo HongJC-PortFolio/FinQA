@@ -134,6 +134,20 @@ class RehearsalTests(unittest.TestCase):
         export(self.root / 'store', self.root / 'export')
         return report_table.load_inputs(self.root / 'analysis', self.root / 'export')
 
+    def test_final_notebook_cell_reads_a_real_manifest(self):
+        import contextlib
+        import io
+        import re
+        self.run_dev(dev_dryrun.first_qids(ROOT, 2))
+        cells = json.loads((ROOT / 'notebooks' / '08_Dev_DryRun.ipynb').read_text(encoding='utf-8'))['cells']
+        source = next(''.join(c['source']) for c in cells if "'manifest.json'" in ''.join(c['source']))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            exec(source, dict(json=json, Path=Path, re=re, FULL_OUT=str(self.root / 'store')))
+        text = out.getvalue()
+        for fragment in ('tokenizer_revision', 'model_revision (manifest)', 'packages', 'hardware'):
+            self.assertIn(fragment, text)
+
     def test_config_is_a_pilot_not_the_main_study(self):
         from experiments.runner_config import RunnerConfig
         config = RunnerConfig.model_validate(dev_dryrun.dev_config(ROOT, self.root / 'x'))
