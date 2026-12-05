@@ -86,6 +86,13 @@ class SummaryTests(unittest.TestCase):
                 self.assertEqual(cell['outputs'], [])
                 self.assertNotIn('\n!', '\n' + ''.join(cell['source']))  # no shell magics
 
+    def test_notebook_settings_have_no_placeholders(self):
+        import re
+        data = json.loads((ROOT / 'notebooks' / '08_Dev_DryRun.ipynb').read_text(encoding='utf-8'))
+        settings = ''.join(data['cells'][1]['source'])
+        self.assertIsNotNone(re.search(r"COMMIT = '[0-9a-f]{40}'", settings))
+        self.assertNotIn('REPLACE', settings)
+
 
 @unittest.skipUnless(HAVE_DEPS, 'needs pydantic, langgraph, langchain-core')
 class RehearsalTests(unittest.TestCase):
