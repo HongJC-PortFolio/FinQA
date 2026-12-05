@@ -68,6 +68,8 @@
 
 failed는 답을 내기 전에 중간 단계가 깨진 경우이고, 정답률에서는 오답으로 계산된다. 그래서 정답률이 낮아도 A·B의 효과가 없어서인지 출력 형식을 못 맞춰서인지 가려지지 않는다. 사유별 건수만 확인했고 **개별 출력은 읽지 않았다.**
 
+> **후속 확인 완료:** 드라이런 `results.jsonl`에서 failed 30건 원문을 전수 분석한 결과와 구체적 수정 범위 제안(4-1~4-5)은 [dev_dryrun_failed_analysis.md](./dev_dryrun_failed_analysis.md)에 정리했다.
+
 발표자료 기준으로 사유는 이렇게 읽힌다(추정).
 - A는 계획 JSON을 한 번에 만들어야 해서, 형식 문제(`json_parse_failure`, `schema_validation_failure`)는 이 한 번의 출력에서 나왔을 가능성이 있다.
 - B는 수정을 최대 1회 하고 그래도 검사를 통과하지 못하면 "실패"로 끝나도록 설계되어 있다. `repair_validation_failed`는 설계대로 동작한 결과일 수 있다.
