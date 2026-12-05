@@ -1,17 +1,5 @@
 ﻿qid,finqa_id,question,removed_text,remaining_table,auto_check_answer,auto_check_inputs,reviewer1
-D031,LKQ/2010/page_84.pdf-1,what was the percentage change in rental expense for operating leases from 2008 to 2009?,"[text_1] rental expense for operating leases was approximately $ 66.9 million , $ 57.2 million and $ 49.0 million during the years ended december 31 , 2010 , 2009 and 2008 , respectively .","[table_0] 2011: $ 62465
-[table_1] 2012: 54236
-[table_2] 2013: 47860
-[table_3] 2014: 37660
-[table_4] 2015: 28622
-[table_5] thereafter: 79800
-[table_6] future minimum lease payments: $ 310643",31.4 \ 54236 = 1727.26 (오차 1.60%),57.2: 31 + 31.4 = 62.4 (오차 9.09%); 49: 2005 \ 79800 = 39.8005 (오차 18.77%); 49: 2005 \ 79800 = 39.8005 (오차 18.77%),
-D032,ETR/2013/page_118.pdf-2,"what amount of long-term debt is due in the next 36 months for entergy corporation as of december 31 , 2013 , in millions?","[table_1] 2014 | $ 385373
-[table_2] 2015 | $ 1110566
-[table_3] 2016 | $ 270852","[table_0] : amount ( in thousands )
-[table_4] 2017: $ 766801
-[table_5] 2018: $ 1324616",181 - 1982 = 1801 (오차 1.94%),385373: 2 \ 766801 = 383400 (오차 0.51%); 1.11057e+06: 2022 - 1.32462e+06 = 1.32259e+06 (오차 19.09%); 270852: 4.8 \ 1.32462e+06 = 275962 (오차 1.89%),
-D033,FRT/2005/page_117.pdf-1,what is the growth of the additions in comparison with the growth of the deductions during 2003 and 2004?,"[table_1] additions during period 2014depreciation and amortization expense | 68125000
+D031,FRT/2005/page_117.pdf-1,what is the growth of the additions in comparison with the growth of the deductions during 2003 and 2004?,"[table_1] additions during period 2014depreciation and amortization expense | 68125000
 [table_2] deductions during period 2014disposition and retirements of property | -4645000 ( 4645000 )
 [table_4] additions during period 2014depreciation and amortization expense | 82551000
 [table_5] deductions during period 2014disposition and retirements of property | -1390000 ( 1390000 )","[table_0] balance december 31 2002: $ 450697000
@@ -20,6 +8,17 @@ D033,FRT/2005/page_117.pdf-1,what is the growth of the additions in comparison w
 [table_7] additions during period 2014depreciation and amortization expense: 83656000
 [table_8] deductions during period 2014disposition and retirements of property: -15244000 ( 15244000 )
 [table_9] balance december 31 2005: $ 663750000",5.95338e+08 / 6.6375e+08 = 0.896931 (오차 1.71%),8.2551e+07: 2014 - 8.3656e+07 = 8.3654e+07 (오차 1.34%); 6.8125e+07: 1.5244e+07 - 8.3656e+07 = 6.8412e+07 (오차 0.42%); 1.39e+06: 31 \ 1.5244e+07 = 491742 (오차 64.62%); 4.645e+06: 2005 * 2014 = 4.03807e+06 (오차 13.07%),
+D032,ETR/2002/page_86.pdf-1,what is the percent change in annual long-term debt maturities ( excluding lease obligations ) and annual cash sinking fund requirements for debt outstanding from 2005 to 2004?,"[text_6] the annual long-term debt maturities ( excluding lease obligations ) and annual cash sinking fund requirements for debt outstanding as of december 31 , 2002 , for the next five years are as follows ( in thousands ) : .
+[table_1] 2004 | $ 925005
+[table_2] 2005 | $ 540372","[table_0] 2003: $ 1150786
+[table_3] 2006: $ 139952
+[table_4] 2007: $ 475288",65 * 108 = 7020 (오차 1.40%),925005: 2 * 475288 = 950576 (오차 2.76%); 540372: 2 \ 1.15079e+06 = 575393 (오차 6.48%); 540372: 2 \ 1.15079e+06 = 575393 (오차 6.48%),
+D033,EW/2016/page_94.pdf-1,"what is the value , in millions of dollars , of the total issuable stock in 2014?","[text_12] the number of shares of common stock authorized for issuance under the espp was 13.8 million shares .
+[table_5] fair value per share | $ 31.00 | $ 18.13 | $ 11.75","[table_0] : 2016 | 2015 | 2014
+[table_1] average risk-free interest rate: 1.1% ( 1.1 % ) | 1.4% ( 1.4 % ) | 1.5% ( 1.5 % )
+[table_2] expected dividend yield: none | none | none
+[table_3] expected volatility: 33% ( 33 % ) | 30% ( 30 % ) | 31% ( 31 % )
+[table_4] expected life ( years ): 4.5 | 4.6 | 4.6",0.2 \ 33 = 165 (오차 1.73%),13.8: 31 \ 423 = 13.6452 (오차 1.12%); 11.75: 2.8 \ 33 = 11.7857 (오차 0.30%),
 D034,ABMD/2006/page_75.pdf-2,the non-recurring charge for the office facility closing was what percent of lease expense in 2006?,"[text_20] in december 2005 we closed our office facility in the netherlands , recording a charge of approximately $ 58000 for the remaining lease term .
 [text_21] total rent expense under these leases , included in the accompanying consolidated statements of operations approximated $ 821000 , $ 824000 and $ 1262000 for the fiscal years ended march 31 , 2004 , 2005 and 2006 , respectively .","[table_0] fiscal year ending march 31,: operating leases
 [table_1] 2007: 1703
@@ -27,31 +26,33 @@ D034,ABMD/2006/page_75.pdf-2,the non-recurring charge for the office facility cl
 [table_3] 2009: 1035
 [table_4] 2010: 710
 [table_5] total future minimum lease payments: $ 4819",15 * 31 = 465 (오차 1.09%),58000: 34 * 1703 = 57902 (오차 0.17%); 1.262e+06: 710 * 1703 = 1.20913e+06 (오차 4.19%),
-D035,ETR/2002/page_86.pdf-1,what is the percent change in annual long-term debt maturities ( excluding lease obligations ) and annual cash sinking fund requirements for debt outstanding from 2005 to 2004?,"[text_6] the annual long-term debt maturities ( excluding lease obligations ) and annual cash sinking fund requirements for debt outstanding as of december 31 , 2002 , for the next five years are as follows ( in thousands ) : .
-[table_1] 2004 | $ 925005
-[table_2] 2005 | $ 540372","[table_0] 2003: $ 1150786
-[table_3] 2006: $ 139952
-[table_4] 2007: $ 475288",65 * 108 = 7020 (오차 1.40%),925005: 2 * 475288 = 950576 (오차 2.76%); 540372: 2 \ 1.15079e+06 = 575393 (오차 6.48%); 540372: 2 \ 1.15079e+06 = 575393 (오차 6.48%),
-D036,RSG/2017/page_138.pdf-1,in 2017 what was the debt to equity based on the 2017 actual asset allocation,"[table_1] debt securities | 72% ( 72 % ) | 70% ( 70 % ) | 72% ( 72 % )
-[table_2] equity securities | 28 | 30 | 28","[table_0] : targetassetallocation | 2017actualassetallocation | 2016actualassetallocation
-[table_3] total: 100% ( 100 % ) | 100% ( 100 % ) | 100% ( 100 % )",2014 - 2016 = 2 (오차 14.16%),70: 31 - 100 = 69 (오차 1.43%); 30: 31 = 31 (오차 3.33%),
-D037,AAL/2015/page_118.pdf-3,what were total operating expenses in 2013?,"[table_1] revenue | $ 40678
-[table_2] net income | 2526",[table_0] : december 31 2013 ( in millions ),9 * 2019 = 18171 (오차 52.37%),40678: 31 * 2012 = 62372 (오차 53.33%); 2526: 31 + 2019 = 2050 (오차 18.84%),
-D038,SYY/2019/page_9.pdf-2,what was the change in the percentage of sales to restaurants from 2018 to 2019?,[table_1] restaurants | 62% ( 62 % ) | 62% ( 62 % ) | 61% ( 61 % ),"[table_0] type of customer: 2019 | 2018 | 2017
-[table_2] education government: 9 | 8 | 9
-[table_3] travel leisure retail: 9 | 8 | 9
-[table_4] healthcare: 8 | 9 | 9
-[table_5] other ( 1 ): 12 | 13 | 12
-[table_6] totals: 100% ( 100 % ) | 100% ( 100 % ) | 100% ( 100 % )",-,62: 7 * 9 = 63 (오차 1.61%); 62: 7 * 9 = 63 (오차 1.61%),
-D039,EW/2016/page_94.pdf-1,"what is the value , in millions of dollars , of the total issuable stock in 2014?","[text_12] the number of shares of common stock authorized for issuance under the espp was 13.8 million shares .
-[table_5] fair value per share | $ 31.00 | $ 18.13 | $ 11.75","[table_0] : 2016 | 2015 | 2014
-[table_1] average risk-free interest rate: 1.1% ( 1.1 % ) | 1.4% ( 1.4 % ) | 1.5% ( 1.5 % )
-[table_2] expected dividend yield: none | none | none
-[table_3] expected volatility: 33% ( 33 % ) | 30% ( 30 % ) | 31% ( 31 % )
-[table_4] expected life ( years ): 4.5 | 4.6 | 4.6",0.2 \ 33 = 165 (오차 1.73%),13.8: 31 \ 423 = 13.6452 (오차 1.12%); 11.75: 2.8 \ 33 = 11.7857 (오차 0.30%),
-D040,PM/2017/page_99.pdf-1,what is the growth rate of the net earnings attributable to pmi?,"[table_1] net earnings attributable to pmi | $ 6035 | $ 6967 | $ 6873
+D035,ETFC/2013/page_26.pdf-2,"at december 31 , 2013 what was the ratio of square feet of our office in alpharetta , georgia to the jersey city new jersey","[table_1] alpharetta georgia | 254000
+[table_2] jersey city new jersey | 107000","[table_0] location: approximate square footage
+[table_3] arlington virginia: 102000
+[table_4] sandy utah: 66000
+[table_5] menlo park california: 63000
+[table_6] new york new york: 39000
+[table_7] chicago illinois ( 1 ): 36000",1.3 \ 3 = 2.30769 (오차 2.63%),254000: 10 * 25000 = 250000 (오차 1.57%); 107000: 3 * 36000 = 108000 (오차 0.93%),
+D036,PM/2017/page_99.pdf-1,what is the growth rate of the net earnings attributable to pmi?,"[table_1] net earnings attributable to pmi | $ 6035 | $ 6967 | $ 6873
 [table_3] net earnings for basic and diluted eps | $ 6021 | $ 6948 | $ 6849","[table_0] ( in millions ): for the years ended december 31 , 2017 | for the years ended december 31 , 2016 | for the years ended december 31 , 2015
 [table_2] less distributed and undistributed earnings attributable to share-based payment awards: 14 | 19 | 24
 [table_4] weighted-average shares for basic eps: 1552 | 1551 | 1549
 [table_5] plus contingently issuable performance stock units ( psus ): 1 | — | —
 [table_6] weighted-average shares for diluted eps: 1553 | 1551 | 1549",1 - 14 = 13 (오차 2.26%),6035: 2016 + 2017 = 4033 (오차 33.17%); 6967: 2016 + 2017 = 4033 (오차 42.11%); 6967: 2016 + 2017 = 4033 (오차 42.11%),
+D037,AAL/2015/page_118.pdf-3,what were total operating expenses in 2013?,"[table_1] revenue | $ 40678
+[table_2] net income | 2526",[table_0] : december 31 2013 ( in millions ),9 * 2019 = 18171 (오차 52.37%),40678: 31 * 2012 = 62372 (오차 53.33%); 2526: 31 + 2019 = 2050 (오차 18.84%),
+D038,RSG/2017/page_138.pdf-1,in 2017 what was the debt to equity based on the 2017 actual asset allocation,"[table_1] debt securities | 72% ( 72 % ) | 70% ( 70 % ) | 72% ( 72 % )
+[table_2] equity securities | 28 | 30 | 28","[table_0] : targetassetallocation | 2017actualassetallocation | 2016actualassetallocation
+[table_3] total: 100% ( 100 % ) | 100% ( 100 % ) | 100% ( 100 % )",2014 - 2016 = 2 (오차 14.16%),70: 31 - 100 = 69 (오차 1.43%); 30: 31 = 31 (오차 3.33%),
+D039,ETR/2013/page_118.pdf-2,"what amount of long-term debt is due in the next 36 months for entergy corporation as of december 31 , 2013 , in millions?","[table_1] 2014 | $ 385373
+[table_2] 2015 | $ 1110566
+[table_3] 2016 | $ 270852","[table_0] : amount ( in thousands )
+[table_4] 2017: $ 766801
+[table_5] 2018: $ 1324616",181 - 1982 = 1801 (오차 1.94%),385373: 2 \ 766801 = 383400 (오차 0.51%); 1.11057e+06: 2022 - 1.32462e+06 = 1.32259e+06 (오차 19.09%); 270852: 4.8 \ 1.32462e+06 = 275962 (오차 1.89%),
+D040,LKQ/2010/page_84.pdf-1,what was the percentage change in rental expense for operating leases from 2008 to 2009?,"[text_1] rental expense for operating leases was approximately $ 66.9 million , $ 57.2 million and $ 49.0 million during the years ended december 31 , 2010 , 2009 and 2008 , respectively .","[table_0] 2011: $ 62465
+[table_1] 2012: 54236
+[table_2] 2013: 47860
+[table_3] 2014: 37660
+[table_4] 2015: 28622
+[table_5] thereafter: 79800
+[table_6] future minimum lease payments: $ 310643",31.4 \ 54236 = 1727.26 (오차 1.60%),57.2: 31 + 31.4 = 62.4 (오차 9.09%); 49: 2005 \ 79800 = 39.8005 (오차 18.77%); 49: 2005 \ 79800 = 39.8005 (오차 18.77%),

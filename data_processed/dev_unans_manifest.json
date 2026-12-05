@@ -6,6 +6,7 @@
     "N_PER_TYPE": 5,
     "QID_START": 31,
     "REVIEW_REJECTED": [
+      "SYY/2019/page_9.pdf-2",
       "UNP/2014/page_35.pdf-1"
     ],
     "SEED": 42,
@@ -15,16 +16,16 @@
   "finqa_commit": "0f16e2867befa6840783e58be38c9efb9229d742",
   "id_map": {
     "dev": {
-      "D031": "LKQ/2010/page_84.pdf-1",
-      "D032": "ETR/2013/page_118.pdf-2",
-      "D033": "FRT/2005/page_117.pdf-1",
+      "D031": "FRT/2005/page_117.pdf-1",
+      "D032": "ETR/2002/page_86.pdf-1",
+      "D033": "EW/2016/page_94.pdf-1",
       "D034": "ABMD/2006/page_75.pdf-2",
-      "D035": "ETR/2002/page_86.pdf-1",
-      "D036": "RSG/2017/page_138.pdf-1",
+      "D035": "ETFC/2013/page_26.pdf-2",
+      "D036": "PM/2017/page_99.pdf-1",
       "D037": "AAL/2015/page_118.pdf-3",
-      "D038": "SYY/2019/page_9.pdf-2",
-      "D039": "EW/2016/page_94.pdf-1",
-      "D040": "PM/2017/page_99.pdf-1"
+      "D038": "RSG/2017/page_138.pdf-1",
+      "D039": "ETR/2013/page_118.pdf-2",
+      "D040": "LKQ/2010/page_84.pdf-1"
     }
   },
   "main_manifest_output_sha256_dev": {
@@ -32,9 +33,9 @@
     "dev_questions.jsonl": "9889d4fbdf4bff92177b5ba7f35b2aa20c3063a558f5da23549d2b88aca0e6a0"
   },
   "output_sha256": {
-    "dev_unans_answers.jsonl": "21aa2d701749279d4a1f9e473d0b023ebdc9b00b73b4817f523d0d7d53010b1a",
-    "dev_unans_questions.jsonl": "61f81d2066cb7d37b2c73328a4e093dd7918ce0b09d68da70558b740a5d21a7f",
-    "dev_unans_review.csv": "1a5f81bf21970b974a9220c6da45f2d931a5220e7aec0426fe544a6761134f37"
+    "dev_unans_answers.jsonl": "5544ef92455c9d694946fcdac6219e534b025daba23832ad455baa417875f525",
+    "dev_unans_questions.jsonl": "0a8b3a215e157dee39b1dee695629ff69adf1a1ee1418883c65995953fd86dba",
+    "dev_unans_review.csv": "7b2e39af3ef2b4e6c823b71d1ff5632bc1cddb72174773ccf7c597106be6c784"
   },
   "purpose": "dev 정보 부족 문항 (거부 프롬프트 개발용). 평가 세트와 겹치지 않는다.",
   "selection": {
@@ -44,14 +45,14 @@
       "yes_no": 20
     },
     "rejected_by": {
-      "answer_restorable": 50,
-      "b_numbers_remain": 3,
+      "answer_restorable": 60,
+      "b_numbers_remain": 4,
       "inputs_restorable": 4,
-      "review_rejected": 1
+      "review_rejected": 2
     },
     "walked": {
       "multi": 18,
-      "single": 50
+      "single": 62
     }
   },
   "source_sha256": {
