@@ -1,0 +1,478 @@
+--- before/experiments/retrieval/retrieval_methods.py
++++ after/experiments/retrieval/retrieval_methods.py
+@@ -22,7 +22,20 @@
+ 
+ 
+ def tokenize(text: str) -> tuple[str, ...]:
+-    return tuple(TOKEN.findall(normalize(text)))
++    return _tokenize_normalized(normalize(text))
++
++
++def _tokenize_normalized(text: str) -> tuple[str, ...]:
++    return tuple(TOKEN.findall(text))
++
++
++def original_evidence(question: QuestionInput) -> list[Evidence]:
++    """Fresh Evidence objects in table-then-text order; no search features."""
++    return [Evidence(evidence_id=row.id, source_type="table", raw_content=list(row.cells))
++            for row in question.table] + [
++        Evidence(evidence_id=sentence.id, source_type="text", raw_content=sentence.sent)
++        for sentence in question.text
++    ]
+ 
+ 
+ def years(text: str) -> frozenset[str]:
+@@ -55,17 +68,19 @@
+     evidence: Evidence
+     search_text: str
+     tokens: tuple[str, ...]
+-    frequencies: Counter
+-    bigrams: frozenset
+-    years: frozenset[str]
++    unique_tokens: frozenset[str] | None
++    frequencies: Counter | None
++    bigrams: frozenset | None
++    years: frozenset[str] | None
+ 
+ 
+ @dataclass(frozen=True)
+ class SearchIndex:
+     documents: tuple[SearchDocument, ...]
+-    document_frequency: Counter
+-    average_length: float
++    document_frequency: Counter | None
++    average_length: float | None
+     header_info: dict
++    algorithm: str
+ 
+ 
+ @dataclass(frozen=True)
+@@ -74,9 +89,17 @@
+     score: float
+ 
+ 
+-def build_index(question: QuestionInput, header_condition: str = "H0") -> SearchIndex:
++def build_index(question: QuestionInput, header_condition: str = "H0", *, algorithm: str = "S1") -> SearchIndex:
+     if header_condition not in HEADERS:
+         raise ValueError("unknown header condition")
++    if algorithm not in ALGORITHMS:
++        raise ValueError("unknown algorithm")
++    if algorithm == "S1":
++        features = lambda tokens, raw: (frozenset(tokens), None, None, None)
++    elif algorithm == "S2":
++        features = lambda tokens, raw: (None, Counter(tokens), None, None)
++    else:
++        features = lambda tokens, raw: (None, Counter(tokens), bigrams(tokens), years(raw))
+     candidate = question.table[0] if question.table else None
+     cells = candidate.cells if candidate else []
+     # Conservative single header: a nonnumeric label and >=2 distinct pure years.
+@@ -87,41 +110,48 @@
+     joined_ids = []
+ 
+     def add(evidence, search_text):
+-        tokens = tokenize(search_text)
+-        documents.append(SearchDocument(evidence, normalize(search_text), tokens,
+-                                        Counter(tokens), bigrams(tokens), years(search_text)))
++        normalized = normalize(search_text)
++        tokens = _tokenize_normalized(normalized)
++        documents.append(SearchDocument(evidence, normalized, tokens, *features(tokens, search_text)))
+ 
+     # Deterministic cross-source order: all table rows, then all text sentences.
+-    for position, row in enumerate(question.table):
++    evidence = original_evidence(question)
++    for position, (row, item) in enumerate(zip(question.table, evidence)):
+         search_text = " | ".join(row.cells)
+         if header_condition == "H1" and detected and position > 0 and len(row.cells) == len(cells):
+             search_text = " | ".join([row.cells[0], *(
+                 f"{header.strip()}: {value}" for header, value in zip(cells[1:], row.cells[1:])
+             )])
+             joined_ids.append(row.id)
+-        add(Evidence(evidence_id=row.id, source_type="table", raw_content=list(row.cells)), search_text)
+-    for sentence in question.text:
+-        add(Evidence(evidence_id=sentence.id, source_type="text", raw_content=sentence.sent), sentence.sent)
+-    df = Counter(token for document in documents for token in set(document.tokens))
+-    average = sum(len(document.tokens) for document in documents) / len(documents) if documents else 0.0
++        add(item, search_text)
++    for item in evidence[len(question.table):]:
++        add(item, item.raw_content)
++    df = average = None
++    if algorithm != "S1":
++        df = Counter(token for document in documents for token in document.frequencies)
++        average = sum(len(document.tokens) for document in documents) / len(documents) if documents else 0.0
+     info = dict(candidate_id=candidate.id if candidate else None, detected=bool(detected),
+                 applied=bool(joined_ids), joined_row_count=len(joined_ids), joined_ids=joined_ids)
+-    return SearchIndex(tuple(documents), df, average, info)
++    return SearchIndex(tuple(documents), df, average, info, algorithm)
+ 
+ 
+ def rank(index: SearchIndex, query: str, algorithm: str, settings: Settings = Settings()) -> list[SearchHit]:
+     if algorithm not in ALGORITHMS:
+         raise ValueError("unknown algorithm")
++    if index.algorithm != algorithm:
++        raise ValueError(f"index algorithm {index.algorithm} does not match {algorithm}")
+     query_tokens = tokenize(query)
+     query_unique = set(query_tokens)
+-    query_bigrams, query_years = bigrams(query_tokens), years(query)
++    if algorithm == "S3":
++        query_bigrams, query_years = bigrams(query_tokens), years(query)
+     hits = []
+     count = len(index.documents)
+     for document in index.documents:
+-        overlap = query_unique & document.frequencies.keys()
+         if algorithm == "S1":
++            overlap = query_unique & document.unique_tokens
+             score = float(len(overlap))
+         else:
++            overlap = query_unique & document.frequencies.keys()
+             score = 0.0
+             if index.average_length:
+                 length_factor = settings.k1 * (1 - settings.b + settings.b * len(document.tokens) / index.average_length)
+--- before/experiments/retrieval/run_experiment.py
++++ after/experiments/retrieval/run_experiment.py
+@@ -18,14 +18,14 @@
+ 
+ from agents.schemas import QuestionInput
+ from .evaluation import DataValidationError, score_sources, validate_gold
+-from .retrieval_methods import ALGORITHMS, HEADERS, Settings, build_index, rank, top_k
++from .retrieval_methods import ALGORITHMS, HEADERS, Settings, build_index, original_evidence, rank, top_k
+ 
+ 
+ ROOT = Path(__file__).resolve().parents[2]
+ TOP_K = (1, 3, 5, 10, 15)
+ TOKENIZER_ID = "Qwen/Qwen2.5-7B-Instruct"
+ WARMUPS, REPEATS = 1, 10
+-GROUPS = ("all", "single", "multi", "table", "text", "header_applied")
++GROUPS = ("all", "single", "multi", "table", "text", "header_eligible")
+ HEADER_POLICY = "first provided row; >=2 distinct four-digit year cells after nonnumeric label; equal widths; no self-join"
+ 
+ 
+@@ -77,7 +77,7 @@
+ 
+ def timed_ranking(question, algorithm, header, settings):
+     start = time.perf_counter()
+-    index = build_index(question, header)
++    index = build_index(question, header, algorithm=algorithm)
+     built = time.perf_counter()
+     ranking = rank(index, question.question, algorithm, settings)
+     end = time.perf_counter()
+@@ -93,7 +93,7 @@
+         for header in HEADERS:
+             for algorithm in ALGORITHMS:
+                 # One baseline ranking for all K; timing repetitions are separate.
+-                index = build_index(question, header)
++                index = build_index(question, header, algorithm=algorithm)
+                 ranking = rank(index, question.question, algorithm, settings)
+                 for _ in range(warmups):
+                     timed_ranking(question, algorithm, header, settings)
+@@ -141,6 +141,7 @@
+ 
+ def evaluate_rankings(questions, rankings, labels, token_counter):
+     question_by_id = {q.qid: q for q in questions}
++    evidence_by_qid = {q.qid: {e.evidence_id: e for e in original_evidence(q)} for q in questions}
+     gold_by_id, errors = {}, []
+     for question in questions:
+         try:
+@@ -151,9 +152,7 @@
+     records, failures = [], []
+     for run in rankings:
+         question = question_by_id[run["qid"]]
+-        evidence_by_id = {hit.evidence_id: hit for hit in (
+-            document.evidence for document in build_index(question).documents
+-        )}
++        evidence_by_id = evidence_by_qid[question.qid]
+         source_by_id = {eid: evidence.source_type for eid, evidence in evidence_by_id.items()}
+         gold = gold_by_id.get(question.qid)
+         label = labels.get(question.qid, {})
+@@ -184,7 +183,21 @@
+     return records, failures, errors
+ 
+ 
++def header_eligible_qids(records):
++    """Shared valid comparison cohort, without generating any new ranking."""
++    eligible = {r["qid"] for r in records if r["header"] == "H1" and r["header_info"]["applied"]}
++    cohorts = {}
++    for algorithm in ALGORITHMS:
++        for k in TOP_K:
++            valid_sets = [{r["qid"] for r in records if r["algorithm"] == algorithm
++                           and r["top_k"] == k and r["header"] == header and r["metrics"] is not None}
++                          for header in HEADERS]
++            cohorts[algorithm, k] = eligible.intersection(*valid_sets)
++    return cohorts
++
++
+ def summarize(records):
++    eligible = header_eligible_qids(records)
+     summaries = []
+     for algorithm in ALGORITHMS:
+         for header in HEADERS:
+@@ -197,8 +210,8 @@
+                         valid = [r for r in valid if r["question_type"] == group]
+                     elif group in ("table", "text"):
+                         valid = [r for r in valid if r["metrics"][group] is not None]
+-                    elif group == "header_applied":
+-                        valid = [r for r in valid if r["header_info"]["applied"]]
++                    elif group == "header_eligible":
++                        valid = [r for r in valid if r["qid"] in eligible[algorithm, k]]
+                     row = dict(algorithm=algorithm, header=header, top_k=k, group=group,
+                                valid_question_count=len(valid), condition_question_count=len(condition),
+                                condition_validation_error_count=sum(r["metrics"] is None for r in condition),
+--- before/experiments/retrieval/README.md
++++ after/experiments/retrieval/README.md
+@@ -36,11 +36,26 @@
+ 설정 객체와 CLI 인자로 관리하며 자동 튜닝하지 않는다. 빈 입력, 빈 질문, avgdl=0이면
+ 해당 점수 계산을 안전하게 건너뛴다. 부동소수 합산도 토큰 정렬 순서로 고정한다.
+ 
++`build_index(question, header_condition="H0", *, algorithm="S1")`은 시작 시
++특징 계산 방식을 선택한다. S1은 토큰과 고유 토큰 집합만, S2는 토큰 빈도·문서 빈도·
++평균 길이까지, S3는 이에 Bigram·연도를 더한다. 질문도 S3에서만 Bigram·연도를
++계산한다. 미계산 특징은 None이며 `rank`의 알고리즘과 인덱스의 알고리즘이 다르면
++ValueError를 발생시킨다. S2/S3 호출자는 algorithm을 명시해야 한다.
++독립 실행 시간에는 각 알고리즘에 필요한 특징 계산만 포함된다.
++
++`original_evidence(question)`는 표→본문 순서의 새 Evidence 목록을 만든다.
++표 셀을 복사하여 반환 객체 변경이 입력을 바꾸지 않으며, 인덱스와 평가가 공통으로
++사용한다. 평가는 문항당 한 번 원본 조회 맵을 만들고 검색 인덱스를 재구축하지 않는다.
++
+ ## 정규화와 토큰화
+ 
+ 검색용 문자열만 소문자화하고 연속 공백을 하나로 줄인다. `1,234,567.50`처럼
+ 올바르게 3자리씩 그룹화된 숫자의 내부 쉼표만 제거한다. `12,34`는 바꾸지 않는다.
+ 연도, 소수, 백분율, 부호, 괄호, 통화 기호, million/billion 등 단위와 불용어를 유지한다.
++
++인덱스의 검색 문자열은 한 번만 정규화하고 그 결과를 내부 토큰화와 search_text에
++재사용한다. 외부 tokenize()의 동작은 동일하다. S3 연도 추출은 이 재사용 경로와
++분리하여 반드시 정규화 이전 문자열을 사용한다.
+ 
+ 토큰은 단어, 부호를 포함한 수치(소수 및 붙어 있는 % 포함), 나머지 개별 기호로 나눈다.
+ 예: `$ (1,234.5%) -20` → `['$', '(', '1234.5%', ')', '-20']`.
+@@ -75,8 +90,9 @@
+ 
+ CLI는 저장소의 `data_processed/dev_questions.jsonl`, `dev_answers.jsonl`만 읽는다.
+ 평가 split 선택 옵션은 없다. 질문은 QuestionInput으로 검증한 뒤 검색 모듈에 전달한다.
+-모든 순위를 확정한 후 정답 JSONL을 읽어 qid로 연결한다. 정답 파일의 해시는 재현성
+-기록용이며 검색에는 전달하지 않는다. 검색 모듈은 파일을 읽지 않고 gold, program,
++실험 시작 시 정답 파일 바이트를 SHA-256 기록용으로 읽지만 JSONL을 파싱하지 않는다.
++모든 순위를 확정한 후 정답 JSONL을 파싱하여 qid로 연결한다. 해시도 검색에는
++전달하지 않는다. 검색 모듈은 파일을 읽지 않고 gold, program,
+ answer, 문항 유형을 받지 않는다. IDF도 문항 사이에 공유하지 않는다.
+ 
+ 실제 dev gold_inds는 `list[str]`다. 빈 gold, 잘못된 자료형, 중복 ID, 입력에 없는 ID,
+@@ -91,14 +107,18 @@
+ All Evidence Hit=모든 gold 포함 여부, Reciprocal Rank=첫 gold 순위의 역수다.
+ 빈 반환의 Precision/RR은 0이다. MRR은 문항별 RR의 산술평균이다.
+ 
+-집계는 all, single, multi, table, text, header_applied의 6개 그룹이다.
++집계는 all, single, multi, table, text, header_eligible의 6개 그룹이다.
+ 모든 지표는 유효 문항별 산술평균이며 유효 문항 수를 함께 저장한다.
+ table/text 그룹은 해당 source의 gold가 있는 문항만 포함한다. 그 그룹의 정확도는
+ **Top-K를 먼저 고른 후 해당 source의 반환과 gold만 남겨서** 계산한다. 따라서
+ Recall 분모는 그 source의 gold 수, Precision 분모는 그 source의 실제 반환 수이며
+ RR 순위도 source 내 순위다. 전체 MRR은 원래 혼합 순위로 계산한다.
+ 해당 gold가 없는 source의 점수와 유효 문항이 없는 집계는 null이다(CSV에서는 빈 칸).
+-header_applied는 실제로 적어도 한 행을 결합한 문항만 포함하므로 H0는 0문항이다.
++header_eligible은 기존 H1 결과에서 한 행 이상 실제 결합된 qid 집합을 사용한다.
++동일 알고리즘·K의 H0/H1 유효 qid 집합과 교집합을 취해 양쪽에 동일하게 적용한다.
++한쪽이 누락/무효인 문항은 양쪽 비교에서 제외한다. 따라서 문항 수뿐 아니라 실제
++qid 집합이 같으며 추가 검색은 없다. 대상이 없으면 유효 수는 0, 지표는 null이다.
++all 그룹은 기존대로 전체 유효 문항을 사용하고, 개별 header_info.applied는 유지한다.
+ 
+ ## 시간 및 반환 크기
+ 
+@@ -182,6 +202,20 @@
+   dev 파일 SHA-256, 실제 문항 수·유형, 설정, 헤더 정책, K, 반복 횟수, 토크나이저
+   버전 및 상태, 직렬화 정책. smoke의 limit 및 실제 생성 개수도 포함한다.
+ 
++## 구조 변경 회귀 검증
++
++`results/retrieval/structure_regression/`에 수정 전 소스 4개와 `before.json`,
++수정 후 `after.json`, `comparison.json`, 검증 스크립트 `verify.py`를 보존한다.
++스크립트는 dev_questions.jsonl만 읽고 기본 설정으로 문항당 6개 전체 순위를 만든다.
++정답 읽기, 정확도 평가, 시간 반복 측정은 하지 않는다. qid·알고리즘·헤더별 ID,
++순위, 점수, 원본 Evidence, header_info 및 입력 SHA-256을 정확히 비교한다.
++
++수정 전 `python results/retrieval/structure_regression/verify.py before`, 수정 후
++같은 명령의 `after` 모드로 생성했다. 스냅샷은 기존 파일 덮어쓰기를 거부하므로
++추가 회귀 작업에서는 별도 검증 경로를 사용해야 한다. 실행 시간은 비교하지 않는다.
++로컬 최소 실행은 기존 smoke를 보존하도록 `--limit 2 --output
++results/retrieval/smoke_structure`를 사용한다. 이 검증으로 성능 개선을 주장하지 않는다.
++
+ 현재 한계: 단순 표면형 검색과 보수적 단일 헤더 판별, 기호/불용어 공통 토큰 영향,
+ 수치 의미와 금융 동의어 미처리, CPU 타이밍 변동, 토크나이저 미설치 시 토큰 지표 부재.
+ 이번 구현은 운영용 Agent/도구가 아니며 알고리즘 선정은 전체 개발 비교와 실패 검토 후 수행한다.
+--- before/tests/test_retrieval.py
++++ after/tests/test_retrieval.py
+@@ -12,11 +12,11 @@
+ from agents.schemas import QuestionInput
+ from experiments.retrieval.evaluation import DataValidationError, score_ids, score_sources, validate_gold
+ from experiments.retrieval.retrieval_methods import (
+-    ALGORITHMS, Settings, bigrams, build_index, normalize, rank, tokenize, top_k, years,
++    ALGORITHMS, Settings, bigrams, build_index, normalize, original_evidence, rank, tokenize, top_k, years,
+ )
+ from experiments.retrieval.run_experiment import (
+     TokenCounter, evaluate_rankings, generate_rankings, serialize_evidence, summarize,
+-    unique_by_qid, write_results,
++    unique_by_qid, write_results, header_eligible_qids,
+ )
+ 
+ 
+@@ -70,7 +70,7 @@
+             {"id": "text_8", "part": "pre", "sent": "alpha alpha beta"},
+             {"id": "text_3", "part": "post", "sent": "beta"},
+         ])
+-        index = build_index(q)
++        index = build_index(q, algorithm="S2")
+         hits = rank(index, q.question, "S2")
+         expected = math.log(1 + (2 - 1 + .5) / (1 + .5)) * (2 * 2.5) / (2 + 1.5 * (.25 + .75 * 3 / 2))
+         self.assertEqual(len(hits), 1)
+@@ -82,8 +82,8 @@
+         q = question("revenue 2023 revenue 2023", table=[], text=[
+             {"id": "text_9", "part": "pre", "sent": "revenue 2023 revenue 2023"},
+         ])
+-        index = build_index(q)
+-        base = rank(index, q.question, "S2")[0].score
++        index = build_index(q, algorithm="S3")
++        base = rank(build_index(q, algorithm="S2"), q.question, "S2")[0].score
+         score = rank(index, q.question, "S3")[0].score
+         self.assertEqual(len(bigrams(tokenize(q.question))), 2)
+         self.assertAlmostEqual(score - base, .5 * 2 + .5 * 1)
+@@ -93,7 +93,7 @@
+         q = question("same", table=[{"id": "table_8", "cells": ["same"]}, {"id": "table_2", "cells": ["same"]}],
+                      text=[{"id": "text_1", "part": "post", "sent": "same"}, {"id": "text_0", "part": "pre", "sent": "different"}])
+         for algorithm in ALGORITHMS:
+-            index = build_index(q)
++            index = build_index(q, algorithm=algorithm)
+             hits = rank(index, q.question, algorithm)
+             self.assertEqual([h.evidence.evidence_id for h in hits], ["table_8", "table_2", "text_1"])
+             self.assertEqual(rank(index, q.question, algorithm), hits)
+@@ -104,7 +104,7 @@
+         for q in (question("", table=[], text=[]), question(" "),
+                   question("hello", table=[{"id": "table_2", "cells": []}], text=[])):
+             for algorithm in ALGORITHMS:
+-                self.assertEqual(rank(build_index(q), q.question, algorithm), [])
++                self.assertEqual(rank(build_index(q, algorithm=algorithm), q.question, algorithm), [])
+ 
+     def test_normal_header_join_candidate_retained_and_never_self_joined(self):
+         index = build_index(question(), "H1")
+@@ -224,9 +224,120 @@
+ 
+     def test_no_cross_question_index_statistics(self):
+         q = question()
+-        original = rank(build_index(q), q.question, "S2")
++        original = rank(build_index(q, algorithm="S2"), q.question, "S2")
+         build_index(question("other", table=[], text=[]))
+-        self.assertEqual(rank(build_index(q), q.question, "S2"), original)
++        self.assertEqual(rank(build_index(q, algorithm="S2"), q.question, "S2"), original)
++
++    def test_only_required_features_are_computed(self):
++        from experiments.retrieval import retrieval_methods as methods
++        q = question()
++        count = len(q.table) + len(q.text)
++        for algorithm in ALGORITHMS:
++            with patch.object(methods, "Counter", wraps=methods.Counter) as counter, \
++                 patch.object(methods, "bigrams", wraps=methods.bigrams) as pairs, \
++                 patch.object(methods, "years", wraps=methods.years) as year:
++                index = build_index(q, algorithm=algorithm)
++                rank(index, q.question, algorithm)
++                self.assertEqual(counter.call_count, 0 if algorithm == "S1" else count + 1)
++                self.assertEqual(pairs.call_count, count + 1 if algorithm == "S3" else 0)
++                self.assertEqual(year.call_count, count + 1 if algorithm == "S3" else 0)
++                self.assertEqual(index.average_length is None, algorithm == "S1")
++                self.assertEqual(index.document_frequency is None, algorithm == "S1")
++                for document in index.documents:
++                    self.assertEqual(document.unique_tokens is not None, algorithm == "S1")
++                    self.assertEqual(document.frequencies is not None, algorithm != "S1")
++                    self.assertEqual(document.bigrams is not None, algorithm == "S3")
++                    self.assertEqual(document.years is not None, algorithm == "S3")
++
++    def test_one_normalization_per_document_and_query(self):
++        from experiments.retrieval import retrieval_methods as methods
++        q = question()
++        for algorithm in ALGORITHMS:
++            for header in ("H0", "H1"):
++                with patch.object(methods, "normalize", wraps=methods.normalize) as normalizer:
++                    index = build_index(q, header, algorithm=algorithm)
++                    self.assertEqual(normalizer.call_count, len(q.table) + len(q.text))
++                    rank(index, q.question, algorithm)
++                    self.assertEqual(normalizer.call_count, len(q.table) + len(q.text) + 1)
++
++    def test_s3_uses_raw_year_text_for_documents_and_query(self):
++        from experiments.retrieval import retrieval_methods as methods
++        q = question("2,023", table=[], text=[{"id": "text_9", "part": "pre", "sent": "2,023"}])
++        with patch.object(methods, "years", wraps=methods.years) as year:
++            index = build_index(q, algorithm="S3")
++            self.assertEqual(index.documents[0].search_text, "2023")
++            self.assertEqual(index.documents[0].years, frozenset())
++            result = rank(index, q.question, "S3")
++            self.assertEqual([call.args[0] for call in year.call_args_list], ["2,023", "2,023"])
++        self.assertEqual(result[0].score, rank(build_index(q, algorithm="S2"), q.question, "S2")[0].score)
++
++    def test_index_algorithm_mismatch_rejected(self):
++        for algorithm in ALGORITHMS:
++            index = build_index(question(), algorithm=algorithm)
++            for other in set(ALGORITHMS) - {algorithm}:
++                with self.assertRaisesRegex(ValueError, "does not match"):
++                    rank(index, "query", other)
++
++    def test_original_evidence_conversion_is_independent_and_ordered(self):
++        q = question()
++        before = q.model_dump()
++        evidence = original_evidence(q)
++        self.assertEqual([e.model_dump() for e in evidence], [
++            {"evidence_id": "table_7", "source_type": "table", "raw_content": q.table[0].cells},
++            {"evidence_id": "table_11", "source_type": "table", "raw_content": q.table[1].cells},
++            {"evidence_id": "text_9", "source_type": "text", "raw_content": q.text[0].sent}])
++        evidence[0].raw_content.append("changed")
++        evidence[2].raw_content = "changed"
++        self.assertEqual(q.model_dump(), before)
++        self.assertNotEqual(original_evidence(q), evidence)
++
++    def test_evaluation_does_not_rebuild_indexes(self):
++        q = question()
++        runs = generate_rankings([q], Settings(), warmups=0, repeats=1)
++        with patch("experiments.retrieval.run_experiment.build_index", side_effect=AssertionError("index rebuilt")), \
++             patch("experiments.retrieval.run_experiment.original_evidence", wraps=original_evidence) as converter:
++            records, _, errors = evaluate_rankings([q], runs, {q.qid: label()}, TokenCounter("off"))
++            self.assertEqual(len(records), 30)
++            self.assertEqual(errors, [])
++            self.assertEqual(converter.call_count, 1)
++
++    def test_header_eligible_uses_identical_qid_sets(self):
++        q = question()
++        other = question(table=[])
++        other.qid = "ineligible"
++        runs = generate_rankings([q, other], Settings(), warmups=0, repeats=1)
++        records, _, _ = evaluate_rankings([q, other], runs,
++            {q.qid: label(), other.qid: dict(qid=other.qid, type="multi", gold_inds=["text_9"])}, TokenCounter("off"))
++        cohorts = header_eligible_qids(records)
++        self.assertTrue(all(ids == {q.qid} for ids in cohorts.values()))
++        # Capture the actual records used in summary metric aggregation, not just counts.
++        for record in records:
++            record["metrics"]["all"]["recall"] = 0.25 if record["qid"] == q.qid else 0.75
++        rows = summarize(records)
++        for row in rows:
++            if row["group"] == "header_eligible":
++                self.assertEqual(row["valid_question_count"], 1)
++                self.assertEqual(row["recall"], .25)
++        for a, k in cohorts:
++            sets = [{r["qid"] for r in records if r["algorithm"] == a and r["top_k"] == k
++                     and r["header"] == h and r["qid"] in cohorts[a, k] and r["metrics"] is not None}
++                    for h in ("H0", "H1")]
++            self.assertEqual(sets[0], sets[1])
++        # If one side is invalid, exclude that qid from both sides.
++        records[0]["metrics"] = None
++        self.assertEqual(header_eligible_qids(records)[records[0]["algorithm"], records[0]["top_k"]], set())
++
++    def test_no_header_eligible_questions_produces_null_metrics(self):
++        q = question(table=[])
++        runs = generate_rankings([q], Settings(), warmups=0, repeats=1)
++        records, _, _ = evaluate_rankings([q], runs, {q.qid: label(["text_9"])}, TokenCounter("off"))
++        rows = summarize(records)
++        self.assertEqual(len(rows), 180)
++        for row in rows:
++            if row["group"] == "header_eligible":
++                self.assertEqual(row["valid_question_count"], 0)
++                for key in ("recall", "precision", "all_evidence_hit", "mrr", "total_latency_mean", "mean_returned_tokens"):
++                    self.assertIsNone(row[key])
+ 
+ 
+ if __name__ == "__main__":

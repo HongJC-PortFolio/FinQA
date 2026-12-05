@@ -1,0 +1,22 @@
+{
+  "checked_records": 630,
+  "token_checked_records": 630,
+  "token_unchecked_records": 0,
+  "retrieval_exact_match": true,
+  "retrieval_compatible_match": true,
+  "exact_match": true,
+  "compatible_match": true,
+  "mismatch_count": 0,
+  "mismatches": [],
+  "exact_score_difference_count": 0,
+  "exact_score_differences": [],
+  "max_score_difference": 0.0,
+  "score_absolute_tolerance": 1e-12,
+  "score_relative_tolerance": 0,
+  "timing_compared": false,
+  "data_hashes_match": true,
+  "settings_match": true,
+  "tokenizer_matches": true,
+  "status": "matched",
+  "reference_directory": "results/retrieval/v2_improvement/full_run_01"
+}

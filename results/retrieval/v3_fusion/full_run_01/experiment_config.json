@@ -1,0 +1,257 @@
+{
+  "started_at": "2026-12-03T15:21:53.645312+00:00",
+  "git": {
+    "commit": "d54f1dd9533b8cb34cc62c472c24aad23eacd66c",
+    "dirty": true,
+    "status": [
+      "?? results/retrieval/v2_improvement/full_run_01/"
+    ]
+  },
+  "python": "3.13.18 (main, Oct 26 2026, 15:28:15) [GCC 13.3.0]",
+  "environment": "Linux-6.6.159+-x86_64-with-glibc2.39",
+  "cpu": "x86_64",
+  "conditions": [
+    {
+      "condition_id": "R5-Y0-C0",
+      "alpha": 0,
+      "beta": 0
+    },
+    {
+      "condition_id": "R5-Y0-C0.5",
+      "alpha": 0,
+      "beta": 0.5
+    },
+    {
+      "condition_id": "R5-Y0-C1",
+      "alpha": 0,
+      "beta": 1.0
+    },
+    {
+      "condition_id": "R5-Y0-C2",
+      "alpha": 0,
+      "beta": 2.0
+    },
+    {
+      "condition_id": "R5-Y0-C3",
+      "alpha": 0,
+      "beta": 3.0
+    },
+    {
+      "condition_id": "R5-Y0-C4",
+      "alpha": 0,
+      "beta": 4.0
+    },
+    {
+      "condition_id": "R5-Y0.5-C0",
+      "alpha": 0.5,
+      "beta": 0
+    },
+    {
+      "condition_id": "R5-Y0.5-C0.5",
+      "alpha": 0.5,
+      "beta": 0.5
+    },
+    {
+      "condition_id": "R5-Y0.5-C1",
+      "alpha": 0.5,
+      "beta": 1.0
+    },
+    {
+      "condition_id": "R5-Y0.5-C2",
+      "alpha": 0.5,
+      "beta": 2.0
+    },
+    {
+      "condition_id": "R5-Y0.5-C3",
+      "alpha": 0.5,
+      "beta": 3.0
+    },
+    {
+      "condition_id": "R5-Y0.5-C4",
+      "alpha": 0.5,
+      "beta": 4.0
+    },
+    {
+      "condition_id": "R5-Y1-C0",
+      "alpha": 1.0,
+      "beta": 0
+    },
+    {
+      "condition_id": "R5-Y1-C0.5",
+      "alpha": 1.0,
+      "beta": 0.5
+    },
+    {
+      "condition_id": "R5-Y1-C1",
+      "alpha": 1.0,
+      "beta": 1.0
+    },
+    {
+      "condition_id": "R5-Y1-C2",
+      "alpha": 1.0,
+      "beta": 2.0
+    },
+    {
+      "condition_id": "R5-Y1-C3",
+      "alpha": 1.0,
+      "beta": 3.0
+    },
+    {
+      "condition_id": "R5-Y1-C4",
+      "alpha": 1.0,
+      "beta": 4.0
+    },
+    {
+      "condition_id": "R5-Y2-C0",
+      "alpha": 2.0,
+      "beta": 0
+    },
+    {
+      "condition_id": "R5-Y2-C0.5",
+      "alpha": 2.0,
+      "beta": 0.5
+    },
+    {
+      "condition_id": "R5-Y2-C1",
+      "alpha": 2.0,
+      "beta": 1.0
+    },
+    {
+      "condition_id": "R5-Y2-C2",
+      "alpha": 2.0,
+      "beta": 2.0
+    },
+    {
+      "condition_id": "R5-Y2-C3",
+      "alpha": 2.0,
+      "beta": 3.0
+    },
+    {
+      "condition_id": "R5-Y2-C4",
+      "alpha": 2.0,
+      "beta": 4.0
+    },
+    {
+      "condition_id": "R5-Y3-C0",
+      "alpha": 3.0,
+      "beta": 0
+    },
+    {
+      "condition_id": "R5-Y3-C0.5",
+      "alpha": 3.0,
+      "beta": 0.5
+    },
+    {
+      "condition_id": "R5-Y3-C1",
+      "alpha": 3.0,
+      "beta": 1.0
+    },
+    {
+      "condition_id": "R5-Y3-C2",
+      "alpha": 3.0,
+      "beta": 2.0
+    },
+    {
+      "condition_id": "R5-Y3-C3",
+      "alpha": 3.0,
+      "beta": 3.0
+    },
+    {
+      "condition_id": "R5-Y3-C4",
+      "alpha": 3.0,
+      "beta": 4.0
+    },
+    {
+      "condition_id": "R5-Y4-C0",
+      "alpha": 4.0,
+      "beta": 0
+    },
+    {
+      "condition_id": "R5-Y4-C0.5",
+      "alpha": 4.0,
+      "beta": 0.5
+    },
+    {
+      "condition_id": "R5-Y4-C1",
+      "alpha": 4.0,
+      "beta": 1.0
+    },
+    {
+      "condition_id": "R5-Y4-C2",
+      "alpha": 4.0,
+      "beta": 2.0
+    },
+    {
+      "condition_id": "R5-Y4-C3",
+      "alpha": 4.0,
+      "beta": 3.0
+    },
+    {
+      "condition_id": "R5-Y4-C4",
+      "alpha": 4.0,
+      "beta": 4.0
+    }
+  ],
+  "condition_count": 36,
+  "weights": [
+    0,
+    0.5,
+    1.0,
+    2.0,
+    3.0,
+    4.0
+  ],
+  "top_k": [
+    5,
+    10,
+    15
+  ],
+  "warmups": 1,
+  "repeats": 10,
+  "limit": null,
+  "available_question_count": 30,
+  "expected_full_ranking_count": 1080,
+  "expected_full_evaluation_records": 3240,
+  "parameters": {
+    "k1": 1.5,
+    "b": 0.75,
+    "alpha": 0.5,
+    "beta": 0.5
+  },
+  "fusion_formula": "S3-H0 + alpha * R2_auxiliary + beta * R4_auxiliary",
+  "time_unit": "seconds",
+  "std_definition": "population",
+  "timing_scope": "full_ranking_shared_across_k",
+  "timing_includes": "both R2 and R4 index builds including duplicate S3 features; scoring and diagnostics",
+  "timing_excludes": "evaluation, serialization, tokenizer, saved result regression",
+  "caching": "none across conditions or repetitions; one ranking shared across Top-K only",
+  "header_eligible": "original R0-H1 applied cohort, obtained from identical R2 equal-width linking",
+  "serialization": "Evidence model_dump list; ensure_ascii=False; separators=(',', ':'); no special/chat tokens",
+  "token_scope": "returned Evidence JSON only; not Agent prompt",
+  "label_access": "answer hashing and JSONL parsing both occur after all rankings finish",
+  "data_sha256": {
+    "dev_questions.jsonl": "9889d4fbdf4bff92177b5ba7f35b2aa20c3063a558f5da23549d2b88aca0e6a0",
+    "dev_answers.jsonl": "23a9ba22fced4d8506744addfb2807dfd8719077583128056f9ef89252fe6d6b"
+  },
+  "question_count": 30,
+  "baseline_ranking_count": 1080,
+  "timing_ranking_count": 11880,
+  "evaluation_record_count": 3240,
+  "summary_record_count": 648,
+  "data_validation_error_count": 0,
+  "tokenizer": {
+    "id": "Qwen/Qwen2.5-7B-Instruct",
+    "mode": "cache",
+    "requested_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+    "resolved_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+    "tokenizer_sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+    "versions": {
+      "huggingface-hub": "1.33.0",
+      "tokenizers": "0.23.3"
+    },
+    "error": null,
+    "expected_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+    "expected_sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+    "verification": "verified"
+  }
+}

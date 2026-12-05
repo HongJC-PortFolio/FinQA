@@ -1,0 +1,144 @@
+--- before/additional_information.py
++++ after/additional_information.py
+@@ -16,6 +16,8 @@
+ PHRASE_PATTERNS = tuple((phrase, re.compile(r"\b" + r"\s+".join(phrase.split()) + r"\b")) for phrase in TABLE_PHRASES)
+ MONTHS = frozenset("january february march april may june july august september october november december jan feb mar apr jun jul aug sep sept oct nov dec".split())
+ UNIT_WORDS = frozenset("thousand thousands million millions billion billions dollar dollars usd euro euros percent percentage per share shares".split())
++R3_YEAR_MIN, R3_YEAR_MAX = 1900, 2100
++YEAR_LABEL_WORDS = frozenset("year years fiscal period periods date dates".split())
+ 
+ 
+ def valid_tokens(text: str) -> frozenset[str]:
+@@ -33,14 +35,18 @@
+ 
+ 
+ def _numeric_cell(text: str) -> bool:
+-    return bool(re.fullmatch(r"[\s$€£¥()+−\-]*\d[\d,.\s]*%?[\s)]*", text))
++    return bool(re.fullmatch(r"[\s$€£¥()+−\-]*(?:\d[\d,.\s]*|\.\d+)%?[\s)]*", text))
+ 
+ 
+ def _header_cell_kind(cell: str) -> str | None:
+     text = normalize(cell)
+     words = set(re.findall(r"[a-z]+", text))
++    four_digit_numbers = re.findall(r"(?<!\d)[0-9]{4}(?!\d)", cell)
++    if any(not R3_YEAR_MIN <= int(value) <= R3_YEAR_MAX for value in four_digit_numbers):
++        return None
+     if re.fullmatch(r"[0-9]{4}", text):
+-        return "year"
++        # Comma-grouped amounts must not become years through normalization.
++        return "year" if re.fullmatch(r"[0-9]{4}", cell.strip()) else None
+     if re.fullmatch(r"(?:\d{1,2}[/\-]){2}\d{2,4}|\d{4}[/\-]\d{1,2}[/\-]\d{1,2}", text):
+         return "date"
+     if words & MONTHS and re.search(r"\d", text):
+@@ -72,6 +78,16 @@
+     if first_kind not in ("empty_label", "label", "unit") or any(kind is None for kind in kinds):
+         result["reason"] = "ambiguous_or_numeric_candidate"
+         return result
++    if "year" in kinds:
++        explicit_label = bool(set(re.findall(r"[a-z]+", cells[0].lower())) & YEAR_LABEL_WORDS)
++        year_values = [int(cell.strip()) for cell, kind in zip(cells[1:], kinds) if kind == "year"]
++        differences = [b - a for a, b in zip(year_values, year_values[1:])]
++        year_sequence = (first_kind in ("empty_label", "unit") and all(kind == "year" for kind in kinds)
++                         and len(year_values) >= 2 and
++                         (all(0 < d <= 10 for d in differences) or all(-10 <= d < 0 for d in differences)))
++        if not explicit_label and not year_sequence:
++            result["reason"] = "ambiguous_year_header_structure"
++            return result
+     matching = [row for row in rows[1:] if len(row.cells) == len(cells)]
+     result["excluded_rows"] = [dict(evidence_id=row.id, reason="column_count_mismatch")
+                                for row in rows[1:] if len(row.cells) != len(cells)]
+--- before/README.md
++++ after/README.md
+@@ -85,11 +85,12 @@
+ R3도 첫 제공 행만 후보로 보지만 ID가 table_0인지 검사하지 않는다.
+ 
+ 1. 2열 이상이며 첫 셀은 빈 값 또는 숫자 없는 문자 항목명/단위다.
+-2. 나머지 각 셀은 순수 4자리 연도, `12/31/2023` 또는 `2023-12-31` 같은 날짜 형태,
++2. 나머지 각 셀은 1900~2100 범위의 순수 4자리 연도, `12/31/2023` 또는 `2023-12-31` 같은 날짜 형태,
+    월 이름/약어와 숫자, 연도와 문자 항목명의 결합, FY/Q 숫자 표기, 숫자 없는
+    문자 항목명·단위, 또는 단일 `%/$/€/£/¥` 기호 중 하나여야 한다.
+ 3. 같은 열 수의 후속 행 중 데이터 열에 숫자 셀이 있는 행이 적어도 하나 있어야 한다.
+-   숫자 셀은 부호·통화·괄호·쉼표·소수·%를 허용하는 표면형이다. 값을 변환하지 않는다.
++   숫자 셀은 부호·통화·괄호·쉼표·소수·%를 허용하는 표면형이다. `.455`, `-.455`,
++   `(.455)`처럼 정수 부분이 생략된 소수도 포함한다. 값을 변환하지 않는다.
+ 4. 확정 후 같은 열 수의 후속 행만 연결한다. 후보 자신은 연결하지 않는다.
+ 
+ 빈 첫 셀, 2열 표, 복합 날짜, `Revenue (millions)`, `Revenue 2023`을 지원한다.
+@@ -97,6 +98,17 @@
+ 단일 열, 후속 수치 행이 없는 후보는 제외하고 reason을 기록한다. 열 수 불일치
+ 행은 excluded_rows에 기록한다. 날짜는 형태만 확인하며 달력 유효성이나 다중 헤더를
+ 해석하지 않는다. 의미 판단이 없는 휴리스틱이므로 텍스트만 있는 표 등은 놓칠 수 있다.
++
++R3의 연도 범위는 실행 날짜와 무관한 고정값 1900~2100(양 끝 포함)이다. 범위 밖
++4자리 숫자가 있는 후보 셀은 혼합 항목명/FY/날짜 경로에서도 거부한다. `2,023`처럼
++쉼표로 그룹화된 금액은 정규화 후 2023이 되어도 순수 연도로 인정하지 않는다.
++순수 연도 셀이 포함된 행은 첫 셀에 year/years/fiscal/period/periods/date/dates 중
++하나가 있거나, 첫 셀이 빈 값/단위이고 나머지 열 전체가 서로 다른 연도 2개 이상의
++단조 증가·감소 수열(인접 차이 1~10년)일 때만 허용한다. 단일 `Metric | 2023`,
++`Revenue | 2023 | 2024` 등은 ambiguous_year_header_structure로 거부한다.
++범위 내 금액이 연도 수열과 같은 구조를 가질 수 있어 연도임을 확정하는 규칙은 아니다.
++반대로 실제 단일 연도 헤더나 10년을 넘는 간격의 헤더를 놓칠 수 있다.
++이 제한은 R3 헤더 판별 전용이며 기존 S3 및 R2/R4 연도·토큰 정책은 바꾸지 않는다.
+ 
+ ## R4 문맥 선택 (확정 정책)
+ 
+--- before/test_retrieval_improvement.py
++++ after/test_retrieval_improvement.py
+@@ -14,6 +14,7 @@
+ )
+ from experiments.retrieval_improvement.additional_information import (
+     context_content_tokens, detect_general_header, overlap_ratio, select_context, valid_tokens,
++    _header_cell_kind, _numeric_cell,
+ )
+ from experiments.retrieval_improvement.run_experiment import (
+     TokenCounter, compare_baseline, evaluate, generate_rankings, summarize, write_results,
+@@ -112,7 +113,7 @@
+             self.assertEqual([r["original_score"] for r in rows], [r["original_score"] for r in expected])
+ 
+     def test_general_header_supported_forms_including_two_columns(self):
+-        for cells in (["", "Revenue"], ["Metric", "2023"], ["", "December 31, 2023"],
++        for cells in (["", "Revenue"], ["Year", "2023"], ["", "December 31, 2023"],
+                       ["", "12/31/2023"], ["", "Revenue (millions)"], ["", "Revenue 2023"],
+                       ["", "$"], ["Year", "2023", "2024"]):
+             q = question(table=[{"id": "table_8", "cells": cells},
+@@ -135,6 +136,40 @@
+         self.assertEqual(result["excluded_rows"][0]["reason"], "column_count_mismatch")
+         q.table.append(type(q.table[0])(id="table_9", cells=["item", "100"]))
+         self.assertEqual(detect_general_header(q)["linked_ids"], ["table_9"])
++
++    def test_r3_year_range_and_grouped_amounts(self):
++        for cell in ("1900", "2023", "2100"):
++            self.assertEqual(_header_cell_kind(cell), "year")
++        for cell in ("1000", "1899", "2101", "9999", "2,023", "Revenue 3000", "FY3000"):
++            self.assertIsNone(_header_cell_kind(cell), cell)
++
++    def test_r3_year_structure_requires_corroboration(self):
++        accepted = (["Year", "2023"], ["Fiscal year", "2023", "2024"],
++                    ["", "2023", "2022"], ["(millions)", "2022", "2024"])
++        rejected = (["Metric", "2023"], ["Revenue", "2023", "2024"], ["", "2023"],
++                    ["", "2023", "2023"], ["", "1900", "2100"], ["", "2023", "Revenue"])
++        for cells in (*accepted, *rejected):
++            q = question(table=[{"id": "table_7", "cells": cells},
++                                {"id": "table_9", "cells": ["item", *(["100"]*(len(cells)-1))]}])
++            result = detect_general_header(q)
++            self.assertEqual(result["detected"], cells in accepted, cells)
++            if cells in rejected:
++                self.assertEqual(result["reason"], "ambiguous_year_header_structure")
++
++    def test_leading_decimal_numeric_cells_and_header_confirmation(self):
++        for cell in (".455", "-.455", "−.455", "(.455)", "$ .455", ".455%", "100", "$ 1,234.50"):
++            self.assertTrue(_numeric_cell(cell), cell)
++        for cell in (".", "-.", ".abc", "Revenue .455", "..455"):
++            self.assertFalse(_numeric_cell(cell), cell)
++        q = question(table=[{"id": "table_3", "cells": ["", "Margin"]},
++                            {"id": "table_8", "cells": ["item", ".455"]}])
++        self.assertEqual(detect_general_header(q)["linked_ids"], ["table_8"])
++
++    def test_r3_changes_do_not_restrict_r2_year_policy(self):
++        q = question(table=[{"id": "table_3", "cells": ["", "1000", "1001"]},
++                            {"id": "table_8", "cells": ["item", ".455", "100"]}])
++        self.assertTrue(build_index(q, Condition("R2", method="M1", weight=1)).header_info["detected"])
++        self.assertFalse(build_index(q, Condition("R3", method="M1", weight=1)).header_info["detected"])
+ 
+     def test_context_normal_selection_pre_priority_and_global_maximum(self):
+         q = question(text=[

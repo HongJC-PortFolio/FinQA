@@ -1,0 +1,72 @@
+{
+  "started_at": "2026-11-30T08:35:46.355526+00:00",
+  "git": {
+    "commit": "8a470193f8da91223d1af55278cd95978b79b5c6",
+    "dirty": false,
+    "status": []
+  },
+  "python": "3.13.18 (main, Oct 26 2026, 15:28:15) [GCC 13.3.0]",
+  "environment": "Linux-6.6.159+-x86_64-with-glibc2.39",
+  "cpu": "x86_64",
+  "cpu_count": 2,
+  "settings": {
+    "k1": 1.5,
+    "b": 0.75,
+    "alpha": 0.5,
+    "beta": 0.5
+  },
+  "algorithms": [
+    "S1",
+    "S2",
+    "S3"
+  ],
+  "headers": [
+    "H0",
+    "H1"
+  ],
+  "top_k": [
+    1,
+    3,
+    5,
+    10,
+    15
+  ],
+  "header_policy": "first provided row; >=2 distinct four-digit year cells after nonnumeric label; equal widths; no self-join",
+  "warmups": 1,
+  "repeats": 10,
+  "std_definition": "population",
+  "time_unit": "seconds",
+  "timing_scope": "full_ranking_shared_across_k; pooled question x repetition samples",
+  "serialization": "Evidence model_dump list; UTF-8 JSON; ensure_ascii=False; separators=(',', ':'); no special/chat tokens",
+  "character_definition": "Unicode code points in serialized Evidence list",
+  "token_scope": "returned Evidence JSON only, not full Agent prompt",
+  "limit": null,
+  "data_sha256": {
+    "dev_questions.jsonl": "9889d4fbdf4bff92177b5ba7f35b2aa20c3063a558f5da23549d2b88aca0e6a0",
+    "dev_answers.jsonl": "23a9ba22fced4d8506744addfb2807dfd8719077583128056f9ef89252fe6d6b"
+  },
+  "available_question_count": 30,
+  "question_count": 30,
+  "tokenizer": {
+    "id": "Qwen/Qwen2.5-7B-Instruct",
+    "mode": "download",
+    "requested_revision": "main",
+    "resolved_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+    "tokenizer_sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+    "versions": {
+      "huggingface-hub": "1.33.0",
+      "tokenizers": "0.23.3"
+    },
+    "error": null
+  },
+  "question_types": {
+    "single": 15,
+    "multi": 15
+  },
+  "baseline_ranking_count": 180,
+  "timing_ranking_count": 1980,
+  "evaluation_record_count": 900,
+  "data_validation_error_count": 0,
+  "header_detected_question_count": 10,
+  "header_applied_question_count": 10
+}

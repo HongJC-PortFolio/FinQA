@@ -1,0 +1,16 @@
+{
+  "checked_records": 90,
+  "exact_match": true,
+  "compatible_match": true,
+  "exact_mismatch_count": 0,
+  "exact_mismatches": [],
+  "mismatch_count": 0,
+  "mismatches": [],
+  "score_differences": [],
+  "max_score_difference": 0.0,
+  "score_absolute_tolerance": 1e-12,
+  "score_relative_tolerance": 0,
+  "timing_compared": false,
+  "data_hashes_match": true,
+  "settings_match": true
+}
