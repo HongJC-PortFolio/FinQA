@@ -103,6 +103,35 @@ class P0Tests(unittest.TestCase):
             result, _, _ = run(run_p0, ['100'])
         self.assertEqual(result.result.status, 'answered')
 
+    def test_refusal_duplicate_removed_and_output_format_rule_added(self):
+        from agents.prompt_policy import ANSWER_POLICY
+        prompt = build_p0_prompt(question())
+        self.assertNotIn('If the information is insufficient, respond with INSUFFICIENT_INFORMATION.', prompt)
+        self.assertIn(ANSWER_POLICY, prompt)
+        self.assertIn('otherwise report insufficient_evidence (P0: INSUFFICIENT_INFORMATION)', ANSWER_POLICY)
+        self.assertIn('Return only the final numerical answer, yes/no, or INSUFFICIENT_INFORMATION.\n'
+                      'Do not output equations, intermediate calculations, or explanations.\n', prompt)
+        self.assertIn('Perform any necessary calculations yourself without external tools.', prompt)
+        self.assertEqual(prompt.count('Do not output equations'), 1)
+
+    def test_equations_and_explanations_still_fail_with_one_call(self):
+        for raw in ('(120 - 100) / 100 * 100 = 20%', '120 - 100 = 20', 'Revenue grew from 100 to 120, so 20.',
+                    '20\nBecause 120 - 100 = 20.', 'INSUFFICIENT_INFORMATION because data is missing'):
+            with self.subTest(raw=raw):
+                result, engine, _ = run(run_p0, [raw])
+                self.assertEqual(result.result.status, 'failed')
+                self.assertEqual(result.termination_reason, 'p0_output_failure')
+                self.assertEqual((result.metrics.llm_calls, result.metrics.tool_calls, result.metrics.repair_count), (1, 0, 0))
+                self.assertEqual(len(engine.inputs), 1)
+
+    def test_p0_prompt_change_does_not_reach_other_conditions(self):
+        from agents.p1 import build_p1_messages
+        from agents.plan_once import planning_messages
+        from agents.prompt_policy import REACT_OUTPUT_RULES, PLAN_OUTPUT_RULES
+        for text in (build_p1_messages(question())[0]['content'], planning_messages(question())[0]['content'],
+                     REACT_OUTPUT_RULES, PLAN_OUTPUT_RULES):
+            self.assertNotIn('Do not output equations, intermediate calculations, or explanations.', text)
+
     def test_system_failure_and_unprovided_context(self):
         output = GenerationResult(None, CallMetrics(False, 40000, None, 40000, .3),
                                   EngineError('context_length_exceeded', 'too long'))

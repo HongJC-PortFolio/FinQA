@@ -15,7 +15,6 @@ def build_p0_prompt(question):
 
 Answer the question using only the provided financial report.
 Perform any necessary calculations yourself without external tools.
-If the information is insufficient, respond with INSUFFICIENT_INFORMATION.
 
 Financial Table:
 {table_content}
@@ -27,6 +26,7 @@ Question:
 {question.question}
 
 Return only the final numerical answer, yes/no, or INSUFFICIENT_INFORMATION.
+Do not output equations, intermediate calculations, or explanations.
 {ANSWER_POLICY}
 '''
 
