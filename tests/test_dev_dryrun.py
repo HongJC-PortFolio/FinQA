@@ -86,6 +86,13 @@ class SummaryTests(unittest.TestCase):
                 self.assertEqual(cell['outputs'], [])
                 self.assertNotIn('\n!', '\n' + ''.join(cell['source']))  # no shell magics
 
+    def test_notebook_checks_gpu_before_cloning_or_installing(self):
+        data = json.loads((ROOT / 'notebooks' / '08_Dev_DryRun.ipynb').read_text(encoding='utf-8'))
+        install = ''.join(data['cells'][2]['source'])
+        self.assertIn("shutil.which('nvidia-smi')", install)
+        self.assertLess(install.index("shutil.which('nvidia-smi')"), install.index('git'))
+        self.assertLess(install.index("shutil.which('nvidia-smi')"), install.index('pip'))
+
     def test_notebook_settings_have_no_placeholders(self):
         import re
         data = json.loads((ROOT / 'notebooks' / '08_Dev_DryRun.ipynb').read_text(encoding='utf-8'))
