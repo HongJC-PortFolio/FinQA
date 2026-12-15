@@ -53,9 +53,12 @@ def verify_m(state):
     return state
 
 
-def run_m(question, engine, *, experiment=True, memory_monitor=None, callbacks=(), clock=time.perf_counter):
+def run_m(question, engine, *, experiment=True, memory_monitor=None, callbacks=(), clock=time.perf_counter,
+          prompt_variant=None):
+    # prompt_variant (A0-A3) changes only the initial plan prompt; None keeps the existing M exactly.
     return run_plan_once(question, engine, verification_node=verify_m, experiment=experiment,
-                         memory_monitor=memory_monitor, callbacks=callbacks, clock=clock)
+                         memory_monitor=memory_monitor, callbacks=callbacks, clock=clock,
+                         prompt_variant=prompt_variant)
 
 
 @dataclass

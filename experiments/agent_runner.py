@@ -183,6 +183,10 @@ def run_experiment(config, *, engine_factory=None, runtime=None, provenance_fact
             limits=dict(llm_calls=MAX_LLM_CALLS, tool_calls=MAX_TOOL_CALLS, repair_count=1),
             measurement=dict(latency_unit='seconds', memory_unit='MB (10^6 bytes)',
                 peak='nvidia-smi sampled device memory', torch_peak_reset='per question', experiment=True))
+        if config.prompt_variant is not None:
+            from agents.prompt_variants import prompt_definition
+            # Static initial prompt text and SHA-256 enter the fingerprint (resume/merge guard).
+            common['prompt'] = prompt_definition(config.prompt_variant)
         fingerprint = digest(common)
         if existing and existing[0]['common'] != common:
             raise ValueError('resume model revision or software environment mismatch')
@@ -207,6 +211,7 @@ def run_experiment(config, *, engine_factory=None, runtime=None, provenance_fact
                 raise RuntimeError('warmup failed; no question executed')
         save(root / f'warmup-{session_id}.json', dict(session_id=session_id, calls=warmup, failed=False))
         executed = skipped = 0
+        variant = {} if config.prompt_variant is None else {'prompt_variant': config.prompt_variant}
         for target in schedule:
             identity = key(target)
             if identity in records:
@@ -217,7 +222,7 @@ def run_experiment(config, *, engine_factory=None, runtime=None, provenance_fact
             execution_seed = int(digest([config.seed, *identity])[:8], 16)
             runtime.seed(execution_seed)
             run = AGENTS[target['condition']](lookup[target['qid']], engine, experiment=True,
-                                             memory_monitor=runtime.monitor(config))
+                                             memory_monitor=runtime.monitor(config), **variant)
             if run.qid != target['qid']:
                 raise ValueError('Agent returned a different qid')
             record = dict(**target, session_id=session_id, fingerprint=fingerprint, completed_at=now(),

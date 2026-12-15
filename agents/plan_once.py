@@ -82,6 +82,8 @@ class PlanWork:
     response: object = None
     execution: ExecutionResult | None = None
     candidate: AgentResult | None = None
+    # Prompt-variant experiment only: log the pre-verification candidate. Off by default.
+    record_initial: bool = False
 
 
 class PlanState(TypedDict):
@@ -113,6 +115,11 @@ def execute_node(state):
             return state
         work.execution = session.last_execution
     work.candidate = assemble(work.response, work.execution)
+    if work.record_initial and session.repair_count == 0:
+        # Snapshot before verification/repair; later events never modify this history entry.
+        session.record(dict(event='initial_result', response_kind=work.response.kind,
+            execution_status=work.execution.status if work.execution is not None else None,
+            result=work.candidate.model_dump()))
     return state
 
 
@@ -143,14 +150,20 @@ def build_plan_graph(verification_node=None):
 
 
 def run_plan_once(question, engine, *, verification_node=None, experiment=True, memory_monitor=None,
-                  callbacks=(), clock=time.perf_counter):
+                  callbacks=(), clock=time.perf_counter, prompt_variant=None):
     started = clock()
-    session = prepare(question, engine, planning_messages(question), clock, callbacks, experiment)
+    if prompt_variant is None:
+        messages = planning_messages(question)
+    else:  # Exploratory initial-prompt experiment (agents/prompt_variants.py).
+        from .prompt_variants import variant_messages
+        messages = variant_messages(question, prompt_variant)
+    session = prepare(question, engine, messages, clock, callbacks, experiment)
     monitor = memory_for(experiment, memory_monitor)
     monitor.start()
     try:
         with tracing_context(enabled=False):
-            build_plan_graph(verification_node).invoke({'session': session, 'work': PlanWork()},
+            build_plan_graph(verification_node).invoke(
+                {'session': session, 'work': PlanWork(record_initial=prompt_variant is not None)},
                 config={'recursion_limit': 16, 'callbacks': session.manager})
     except Exception as exc:
         session.record(dict(event='system_error', code='harness_exception', message=str(exc)))

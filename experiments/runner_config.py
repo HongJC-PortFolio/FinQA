@@ -35,6 +35,8 @@ class RunnerConfig(SchemaModel):
     local_files_only: bool = True
     constrained_decoding: bool = False
     constrained_repair: bool = True
+    # Exploratory M initial-prompt experiment (agents/prompt_variants.py). None = existing behavior.
+    prompt_variant: Literal['A0', 'A1', 'A2', 'A3'] | None = None
     main_experiment: bool = False
     policies_confirmed: bool = False
     gpu_device: int = Field(default=0, ge=0)
@@ -62,11 +64,17 @@ class RunnerConfig(SchemaModel):
         if self.main_experiment and (not self.policies_confirmed or set(self.conditions) != set(CONDITIONS)
                                      or self.repetitions != [1, 2, 3]):
             raise ValueError('main study requires confirmed policies, five conditions and repetitions 1,2,3')
+        if self.prompt_variant is not None and (self.conditions != ['M'] or self.main_experiment):
+            raise ValueError('prompt_variant applies only to an exploratory store with conditions=["M"]')
         return self
 
     def common(self):
-        return self.model_dump(exclude={'questions', 'output', 'dataset_manifest', 'resume', 'question_ids',
-            'selected_conditions', 'selected_repetitions', 'pairs', 'local_files_only'})
+        # prompt_variant is omitted when unset so existing stores keep their settings/fingerprints.
+        excluded = {'questions', 'output', 'dataset_manifest', 'resume', 'question_ids',
+                    'selected_conditions', 'selected_repetitions', 'pairs', 'local_files_only'}
+        if self.prompt_variant is None:
+            excluded.add('prompt_variant')
+        return self.model_dump(exclude=excluded)
 
 
 def targets(config, qids):
