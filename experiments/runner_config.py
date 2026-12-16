@@ -37,6 +37,8 @@ class RunnerConfig(SchemaModel):
     constrained_repair: bool = True
     # Exploratory M initial-prompt experiment (agents/prompt_variants.py). None = existing behavior.
     prompt_variant: Literal['A0', 'A1', 'A2', 'A3'] | None = None
+    # Exploratory M verifier/repair follow-up (agents/verification_variants.py). None = existing behavior.
+    verification_variant: Literal['B1', 'B2'] | None = None
     main_experiment: bool = False
     policies_confirmed: bool = False
     gpu_device: int = Field(default=0, ge=0)
@@ -66,14 +68,18 @@ class RunnerConfig(SchemaModel):
             raise ValueError('main study requires confirmed policies, five conditions and repetitions 1,2,3')
         if self.prompt_variant is not None and (self.conditions != ['M'] or self.main_experiment):
             raise ValueError('prompt_variant applies only to an exploratory store with conditions=["M"]')
+        if self.verification_variant is not None and self.prompt_variant is None:
+            raise ValueError('verification_variant requires an exploratory M store with a prompt_variant')
         return self
 
     def common(self):
-        # prompt_variant is omitted when unset so existing stores keep their settings/fingerprints.
+        # Variants are omitted when unset so existing stores keep their settings/fingerprints.
         excluded = {'questions', 'output', 'dataset_manifest', 'resume', 'question_ids',
                     'selected_conditions', 'selected_repetitions', 'pairs', 'local_files_only'}
         if self.prompt_variant is None:
             excluded.add('prompt_variant')
+        if self.verification_variant is None:
+            excluded.add('verification_variant')
         return self.model_dump(exclude=excluded)
 
 

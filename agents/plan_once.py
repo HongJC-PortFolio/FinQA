@@ -84,6 +84,8 @@ class PlanWork:
     candidate: AgentResult | None = None
     # Prompt-variant experiment only: log the pre-verification candidate. Off by default.
     record_initial: bool = False
+    # M follow-up experiment only (agents/verification_variants.py: B1/B2). None = existing M.
+    verification_variant: str | None = None
 
 
 class PlanState(TypedDict):
@@ -150,20 +152,28 @@ def build_plan_graph(verification_node=None):
 
 
 def run_plan_once(question, engine, *, verification_node=None, experiment=True, memory_monitor=None,
-                  callbacks=(), clock=time.perf_counter, prompt_variant=None):
+                  callbacks=(), clock=time.perf_counter, prompt_variant=None, verification_variant=None):
     started = clock()
     if prompt_variant is None:
         messages = planning_messages(question)
     else:  # Exploratory initial-prompt experiment (agents/prompt_variants.py).
         from .prompt_variants import variant_messages
         messages = variant_messages(question, prompt_variant)
+    if verification_variant is not None:
+        from .verification_variants import VERIFICATION_VARIANTS, CHECK_OPTIONS
+        if verification_variant not in VERIFICATION_VARIANTS or verification_node is None:
+            raise ValueError('verification_variant requires M verification and one of B1/B2')
     session = prepare(question, engine, messages, clock, callbacks, experiment)
+    if verification_variant is not None:
+        # Host-owned option: never part of the LLM-visible messages or tool arguments.
+        session.check_options = dict(CHECK_OPTIONS)
     monitor = memory_for(experiment, memory_monitor)
     monitor.start()
     try:
         with tracing_context(enabled=False):
             build_plan_graph(verification_node).invoke(
-                {'session': session, 'work': PlanWork(record_initial=prompt_variant is not None)},
+                {'session': session, 'work': PlanWork(record_initial=prompt_variant is not None or verification_variant is not None,
+                                                      verification_variant=verification_variant)},
                 config={'recursion_limit': 16, 'callbacks': session.manager})
     except Exception as exc:
         session.record(dict(event='system_error', code='harness_exception', message=str(exc)))

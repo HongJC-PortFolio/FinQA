@@ -11,6 +11,35 @@ from .models import CheckResult, Issue
 from .numbers import canonical_unit, explicit_unit_label, extract_numbers, same_number, same_calculated_number
 
 
+# Canonical currency/scale forms that numbers.canonical_unit() already produces from the parser's
+# supported tokens ([$€£¥], USD/EUR/GBP/JPY, dollar(s)/euro(s)/pound(s)/yen; thousand/million/billion).
+# No new alias is introduced here.
+_CURRENCIES = frozenset(canonical_unit(c) for c in ('$', '€', '£', '¥', 'USD', 'EUR', 'GBP', 'JPY',
+                                                    'dollars', 'euros', 'pounds', 'yen'))
+_SCALES = frozenset(canonical_unit(s) for s in ('thousands', 'millions', 'billions'))
+
+
+def _currency_omitted(expected, actual):
+    """Opt-in follow-up experiment rule (B1/B2), off by default.
+
+    True only when the verified unit is exactly '<currency> <scale>' and the submitted unit,
+    canonicalized, is exactly that same scale with no currency and nothing else
+    ('$ million' vs 'million'/'millions'). Everything else keeps the existing comparison.
+    """
+    if not isinstance(expected, str) or not isinstance(actual, str):
+        return False
+    parts = expected.split()
+    if len(parts) != 2 or parts[0] not in _CURRENCIES or parts[1] not in _SCALES:
+        return False
+    return canonical_unit(actual) == parts[1]
+
+
+def _currency_omitted_issue(expected, actual):
+    return Issue(code='final_unit_unverifiable', status='unverifiable',
+                 message='The final unit keeps the explicit scale but omits the currency; the currency is not inferred.',
+                 details={'reason': 'currency_omitted', 'expected': expected, 'actual': actual})
+
+
 def _units(operator, units, issue):
     """Conservative dimensional propagation; unknown is never dimensionless."""
     if any(unit is None for unit in units):
@@ -80,7 +109,8 @@ def _document_unit(operand, evidence, provided, header_info, header, issue, inde
     return unit, failed
 
 
-def _check_direct(question, evidence, provided, header_info, header, direct_operand, final_result):
+def _check_direct(question, evidence, provided, header_info, header, direct_operand, final_result,
+                  currency_omission_partial=False):
     """Reuse literal/ID/unit checks without inventing a calculation or selectors."""
     issues = []
     def issue(code, message, **kwargs):
@@ -133,6 +163,8 @@ def _check_direct(question, evidence, provided, header_info, header, direct_oper
     elif type(final.answer) in (int, float):
         if not units or None in units or len(set(units)) != 1:
             issue('final_unit_unverifiable', 'No single explicit source unit can be established.', status='unverifiable')
+        elif currency_omission_partial and _currency_omitted(units[0], final.unit):
+            issues.append(_currency_omitted_issue(units[0], final.unit))
         elif final.unit is None or canonical_unit(final.unit) != units[0]:
             issue('final_unit_mismatch', 'Final unit differs from the explicit source unit.', details={'expected': units[0], 'actual': final.unit})
     elif final.unit is not None:
@@ -146,8 +178,13 @@ def _check_direct(question, evidence, provided, header_info, header, direct_oper
 
 def check_inputs(question: QuestionInput, plan: CalculationPlan | dict | None,
                  provided_evidence_ids: Collection[str], final_result: AgentResult | dict | None = None,
-                 *, execution=None, direct_operand: DocumentOperand | dict | None = None) -> CheckResult:
-    """provided_evidence_ids must come from host-maintained delivery history, not LLM claims."""
+                 *, execution=None, direct_operand: DocumentOperand | dict | None = None,
+                 currency_omission_partial: bool = False) -> CheckResult:
+    """provided_evidence_ids must come from host-maintained delivery history, not LLM claims.
+
+    currency_omission_partial is an opt-in for the M follow-up experiment (B1/B2) only; the
+    default keeps the existing policy for every other caller (P1+B, M, tools).
+    """
     question = QuestionInput.model_validate(question.model_dump())
     if isinstance(provided_evidence_ids, str) or not all(isinstance(e, str) for e in provided_evidence_ids):
         raise TypeError('provided_evidence_ids must be a host-owned collection of IDs')
@@ -158,7 +195,8 @@ def check_inputs(question: QuestionInput, plan: CalculationPlan | dict | None,
     if plan is None:
         if execution is not None:
             raise ValueError('A direct check cannot reuse a calculation record.')
-        return _check_direct(question, evidence, provided, header_info, header, direct_operand, final_result)
+        return _check_direct(question, evidence, provided, header_info, header, direct_operand, final_result,
+                             currency_omission_partial)
     if direct_operand is not None:
         raise ValueError('Choose calculation or direct verification, not both.')
     if execution is None:
@@ -263,6 +301,8 @@ def check_inputs(question: QuestionInput, plan: CalculationPlan | dict | None,
             elif unit == 'dimensionless':
                 if final.unit is not None:
                     issues.append(Issue(code='final_unit_mismatch', message='An explicit conversion is needed before assigning this unit to a dimensionless ratio.'))
+            elif currency_omission_partial and _currency_omitted(unit, final.unit):
+                issues.append(_currency_omitted_issue(unit, final.unit))
             elif final.unit is None or canonical_unit(final.unit) != unit:
                 issues.append(Issue(code='final_unit_mismatch', message='Final unit does not match the explicit result unit.', details={'expected': unit, 'actual': final.unit}))
     status = 'invalid' if any(i.status == 'error' for i in issues) else 'partial' if issues else 'valid'

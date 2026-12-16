@@ -32,9 +32,13 @@ def verify_m(state):
     repair_format = ('planned_response' if original_kind is PlannedResponse
                      else 'direct_response' if original_kind is DirectResponse
                      else 'plan_response')
+    builder = None
+    if work.verification_variant is not None:  # M follow-up B1/B2; B1 keeps the existing prompt.
+        from .verification_variants import repair_builder
+        builder = repair_builder(work.verification_variant)
     raw = request_repair(session, checked[1], target=work.response.model_dump(),
         response_schema=original_kind.model_json_schema(), llm_needed=1, tools_needed=2,
-        response_format=repair_format)
+        response_format=repair_format, prompt_builder=builder)
     if raw is None:
         return state
     work.response = parse_response(session, raw)
@@ -54,11 +58,12 @@ def verify_m(state):
 
 
 def run_m(question, engine, *, experiment=True, memory_monitor=None, callbacks=(), clock=time.perf_counter,
-          prompt_variant=None):
-    # prompt_variant (A0-A3) changes only the initial plan prompt; None keeps the existing M exactly.
+          prompt_variant=None, verification_variant=None):
+    # prompt_variant (A0-A3) changes only the initial plan prompt; verification_variant (B1/B2) only the
+    # check option and repair text (agents/verification_variants.py). None keeps the existing M exactly.
     return run_plan_once(question, engine, verification_node=verify_m, experiment=experiment,
                          memory_monitor=memory_monitor, callbacks=callbacks, clock=clock,
-                         prompt_variant=prompt_variant)
+                         prompt_variant=prompt_variant, verification_variant=verification_variant)
 
 
 @dataclass

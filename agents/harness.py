@@ -93,6 +93,8 @@ class Session:
     # post-answer check raises them, after the ReAct phase has finished.
     llm_limit: int = MAX_LLM_CALLS
     tool_limit: int = MAX_TOOL_CALLS
+    # Host-set check_inputs options (M follow-up B1/B2 only). Empty keeps the existing checks.
+    check_options: dict = field(default_factory=dict)
 
     def __post_init__(self):
         self.counter = CallCounter() if self.experiment else None
@@ -189,7 +191,8 @@ class Session:
                             host_execution = candidate
                             break
                 trusted = {'execution': host_execution} if host_execution is not None else {}
-                checked = tools.check_inputs(self.question, provided_evidence_ids=set(self.provided), **args, **trusted)
+                checked = tools.check_inputs(self.question, provided_evidence_ids=set(self.provided), **args, **trusted,
+                                             **self.check_options)
                 self.last_checked_execution = checked.execution
                 output = checked.model_dump()
                 ids = set()

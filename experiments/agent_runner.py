@@ -187,6 +187,10 @@ def run_experiment(config, *, engine_factory=None, runtime=None, provenance_fact
             from agents.prompt_variants import prompt_definition
             # Static initial prompt text and SHA-256 enter the fingerprint (resume/merge guard).
             common['prompt'] = prompt_definition(config.prompt_variant)
+        if config.verification_variant is not None:
+            from agents.verification_variants import verification_definition
+            # Check option, repair prompt hashes and parser-fix probe enter the fingerprint.
+            common['verification'] = verification_definition(config.verification_variant)
         fingerprint = digest(common)
         if existing and existing[0]['common'] != common:
             raise ValueError('resume model revision or software environment mismatch')
@@ -212,6 +216,8 @@ def run_experiment(config, *, engine_factory=None, runtime=None, provenance_fact
         save(root / f'warmup-{session_id}.json', dict(session_id=session_id, calls=warmup, failed=False))
         executed = skipped = 0
         variant = {} if config.prompt_variant is None else {'prompt_variant': config.prompt_variant}
+        if config.verification_variant is not None:
+            variant['verification_variant'] = config.verification_variant
         for target in schedule:
             identity = key(target)
             if identity in records:
