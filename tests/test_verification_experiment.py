@@ -189,7 +189,7 @@ class AgentPolicyTests(unittest.TestCase):
 
     def test_variant_guards(self):
         with self.assertRaises(ValueError):
-            invoke(b('B4'), [direct_json(100, '$ million')])
+            invoke(b('B7'), [direct_json(100, '$ million')])
         from agents.plan_once import run_plan_once
         with self.assertRaises(ValueError):
             invoke(lambda *a, **k: run_plan_once(*a, verification_variant='B1', **k), [direct_json(100, '$ million')])
@@ -599,7 +599,7 @@ class StoreAndAnalysisTests(unittest.TestCase):
         prompt_only = pe.store_config(self.repo, self.new_root / 'x', 'A1', 'dev', revision='r')
         self.assertNotIn('verification_variant', RunnerConfig.model_validate(prompt_only).common())
         for bad in (dict(config, prompt_variant=None), dict(config, conditions=['P1']),
-                    dict(config, verification_variant='B0'), dict(config, verification_variant='B4')):
+                    dict(config, verification_variant='B0'), dict(config, verification_variant='B7')):
             with self.assertRaises(ValueError):
                 RunnerConfig.model_validate(bad)
 

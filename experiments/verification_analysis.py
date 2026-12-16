@@ -50,7 +50,7 @@ COMPARE_METRICS = ('total_latency', 'input_tokens', 'output_tokens', 'llm_calls'
 
 # ---------- loading ----------
 
-def load_new(root, label, split, work):
+def load_new(root, label, split, work, catalog=None):
     found = ve.shards(root, label, split)
     if not found:
         return None, {}
@@ -60,15 +60,21 @@ def load_new(root, label, split, work):
         target = Path(work) / 'merged' / label / split
         merge([str(p) for p in found], str(target))
         manifest, _, records = read_store(target)
-    ve.check_store(manifest, label, split)
+    ve.check_store(manifest, label, split, catalog=catalog)
     return manifest, records
 
 
-def load(prompt_root, root, label, split, work):
-    earlier = LABELS[label][0]
+def _runner_catalog(catalog):
+    """label -> (condition, prompt, verification) of the labels stored by the verification runner."""
+    return {label: entry[1:] for label, entry in catalog.items() if entry[0] is None}
+
+
+def load(prompt_root, root, label, split, work, catalog=None):
+    catalog = catalog or LABELS
+    earlier = catalog[label][0]
     if earlier is not None:  # Read-only reuse; prompt hash is checked against the current A0/A1 text.
         return pa.load_label(prompt_root, earlier, split, Path(work) / 'earlier')
-    return load_new(root, label, split, work)
+    return load_new(root, label, split, work, _runner_catalog(catalog))
 
 
 def comparable(manifest):
@@ -97,10 +103,11 @@ def soft(manifest):
                 constrained_schemas=(common['engine'].get('constrained_decoding_info') or {}).get('schemas'))
 
 
-def check_compatibility(manifests):
+def check_compatibility(manifests, catalog=None):
     """manifests: {(label, split): manifest}. Raises on a hard difference; returns per-store rows."""
+    catalog = catalog or LABELS
     rows, reference = [], {}
-    new = [k for k in manifests if LABELS[k[0]][0] is None]
+    new = [k for k in manifests if catalog[k[0]][0] is None]
     for split in SPLITS:
         anchor = next((k for k in new if k[1] == split), None) or next((k for k in manifests if k[1] == split), None)
         if anchor is not None:
@@ -113,7 +120,7 @@ def check_compatibility(manifests):
             raise ValueError(f'{label}/{split}: not comparable with {anchor[0]}/{split}: {differing}')
         current = soft(manifest)
         prompt = manifest['common'].get('prompt') or {}
-        rows.append(dict(label=label, split=split, reused=LABELS[label][0] is not None, compatible=True,
+        rows.append(dict(label=label, split=split, reused=catalog[label][0] is not None, compatible=True,
             reference=anchor[0], prompt_sha256=prompt.get('system_prompt_sha256'),
             verification=(manifest['common'].get('verification') or {}).get('variant'),
             parser_fix_applied=(manifest['common'].get('verification') or {}).get('parser_fix_applied', False),
@@ -170,16 +177,24 @@ def facts(run):
 
 # ---------- analysis ----------
 
-def analyze(repo, prompt_root, root, answer_paths, output, *, labels=tuple(LABELS), allow_partial=False):
+def analyze(repo, prompt_root, root, answer_paths, output, *, labels=None, allow_partial=False, catalog=None,
+            roots=None, pairwise=PAIRWISE, identity_pairs=IDENTITY_PAIRS, interpretation=INTERPRETATION,
+            notes=None, extra_tables=None):
+    """catalog: label -> (earlier prompt-experiment label or None, agent, prompt, verification) (default LABELS);
+    roots: {label: root} for runner stores kept under another root than `root`; extra_tables:
+    callable(scored, per_question, golds) -> {name: rows}, written with the standard tables."""
+    catalog = catalog or LABELS
+    labels = tuple(catalog) if labels is None else labels
+    roots = roots or {}
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)
     expected = {s: read_questions(pe.split_files(repo, s)[0])[1] for s in SPLITS}
     stores, manifests, by_split, integrity = {}, {}, {}, []
     for label in labels:
         stores[label] = {}
-        agent = LABELS[label][1]
+        agent = catalog[label][1]
         for split in SPLITS:
-            manifest, records = load(prompt_root, root, label, split, output / 'work')
+            manifest, records = load(prompt_root, roots.get(label, root), label, split, output / 'work', catalog)
             keys = {(q, agent, 1) for q in expected[split]['qids']}
             if manifest is not None:
                 if manifest['common']['dataset']['sha256'] != expected[split]['sha256']:
@@ -203,7 +218,7 @@ def analyze(repo, prompt_root, root, answer_paths, output, *, labels=tuple(LABEL
     if missing and not allow_partial:
         raise ValueError('missing executions: ' + '; '.join(f"{r['label']}/{r['split']}={len(r['missing'])}"
                                                             for r in missing))
-    compatibility = check_compatibility(manifests)
+    compatibility = check_compatibility(manifests, catalog)
     golds, answer_hashes = pa.load_golds(answer_paths, by_split)
     for split in SPLITS:
         if {q for q, g in golds.items() if g['split'] == split} != set(expected[split]['qids']):
@@ -213,7 +228,7 @@ def analyze(repo, prompt_root, root, answer_paths, output, *, labels=tuple(LABEL
     scored, per_question = {}, []
     for label in labels:
         runs = {q: run for split in SPLITS for q, run in stores[label][split].items()}
-        is_m = LABELS[label][1] == 'M'
+        is_m = catalog[label][1] == 'M'
         info = {q: facts(run) for q, run in runs.items()} if is_m else {}
         final = pa._score(output, f'{label}_final', {q: r['result'] for q, r in runs.items()}, golds, strict)
         initial = (pa._score(output, f'{label}_initial', {q: f['initial_result'] for q, f in info.items()},
@@ -222,8 +237,8 @@ def analyze(repo, prompt_root, root, answer_paths, output, *, labels=tuple(LABEL
         for qid in sorted(golds):
             run, fact = runs.get(qid), info.get(qid)
             row = dict(qid=qid, split=golds[qid]['split'], type=golds[qid]['type'], label=label,
-                       agent=LABELS[label][1], prompt_variant=LABELS[label][2],
-                       verification_variant=LABELS[label][3], completed=run is not None,
+                       agent=catalog[label][1], prompt_variant=catalog[label][2],
+                       verification_variant=catalog[label][3], completed=run is not None,
                        final_status=run['result']['status'] if run else None,
                        final_answer=run['result']['answer'] if run else None,
                        final_unit=run['result']['unit'] if run else None,
@@ -263,8 +278,8 @@ def analyze(repo, prompt_root, root, answer_paths, output, *, labels=tuple(LABEL
         n = summary['n_total']
         split_acc = pa._accuracy_by_split(detail, golds)
         statuses = Counter(r['result']['status'] for r in runs.values())
-        row = dict(label=label, agent=LABELS[label][1], prompt_variant=LABELS[label][2],
-            verification_variant=LABELS[label][3], reused=LABELS[label][0] is not None, n=n, completed=len(runs),
+        row = dict(label=label, agent=catalog[label][1], prompt_variant=catalog[label][2],
+            verification_variant=catalog[label][3], reused=catalog[label][0] is not None, n=n, completed=len(runs),
             final_accuracy=summary['accuracy_overall'], final_dev_accuracy=split_acc['dev'],
             final_dev_unans_accuracy=split_acc['dev_unans'], false_refusal_rate=summary['false_refusal']['rate'],
             failure_rate=pa._rate(statuses['failed'] + n - len(runs), n),
@@ -294,7 +309,7 @@ def analyze(repo, prompt_root, root, answer_paths, output, *, labels=tuple(LABEL
         outcomes = Counter(f['initial_outcome'] for f in info.values())
         attempted = sum(f['initial_calc_attempted'] for f in info.values())
         success = sum(f['initial_calc_success'] for f in info.values())
-        initial_rows.append(dict(label=label, prompt_variant=LABELS[label][2], verification_variant=LABELS[label][3],
+        initial_rows.append(dict(label=label, prompt_variant=catalog[label][2], verification_variant=catalog[label][3],
             n=n, completed=len(info), initial_accuracy=init_summary['accuracy_overall'],
             initial_dev_accuracy=init_split['dev'], initial_dev_unans_accuracy=init_split['dev_unans'],
             initial_false_refusal_rate=init_summary['false_refusal']['rate'],
@@ -323,7 +338,7 @@ def analyze(repo, prompt_root, root, answer_paths, output, *, labels=tuple(LABEL
         costs = [info[q]['repair_cost'] for q in repaired if info[q]['repair_cost']]
         initial_correct = sum(init_detail[q]['outcome'] in CORRECT for q in golds)
         final_correct = sum(detail[q]['outcome'] in CORRECT for q in golds)
-        repair_row = dict(label=label, prompt_variant=LABELS[label][2], verification_variant=LABELS[label][3], n=n,
+        repair_row = dict(label=label, prompt_variant=catalog[label][2], verification_variant=catalog[label][3], n=n,
             initial_accuracy=pa._rate(initial_correct, n), final_accuracy=pa._rate(final_correct, n),
             accuracy_change_pp=100 * (final_correct - initial_correct) / n if n else None,
             initial_validation_passed=validation['passed'], initial_validation_partial=validation['partial'],
@@ -364,11 +379,12 @@ def analyze(repo, prompt_root, root, answer_paths, output, *, labels=tuple(LABEL
                 crosstab_rows.append(dict(label=label, stage=stage, validation=status_value,
                                           official_correct=correct, count=count))
 
-    compare_rows = [_paired('P1->M', 'P1', label, scored) for label in labels
+    compare_rows = [_paired('P1->M', 'P1', label, scored, interpretation) for label in labels
                     if label != 'P1' and 'P1' in scored]
-    pair_rows = [_paired(name, a, b, scored) for name, a, b in PAIRWISE if a in scored and b in scored]
+    pair_rows = [_paired(name, a, b, scored, interpretation) for name, a, b in pairwise
+                 if a in scored and b in scored]
     identity_rows = []
-    for name, a, b in IDENTITY_PAIRS:
+    for name, a, b in identity_pairs:
         if a in scored and b in scored:
             identity_rows.extend(_identity(name, a, b, scored))
 
@@ -389,6 +405,11 @@ def analyze(repo, prompt_root, root, answer_paths, output, *, labels=tuple(LABEL
                   initial_performance=initial_rows, verification_repair=repair_rows, error_codes=code_rows,
                   per_question=per_question, per_question_wide=list(wide.values()), initial_identity=identity_rows,
                   validation_crosstab=crosstab_rows, integrity=integrity, compatibility=compatibility)
+    if extra_tables is not None:
+        extra = extra_tables(scored, per_question, golds)
+        if set(extra) & set(tables):
+            raise ValueError(f'extra tables overwrite standard tables: {sorted(set(extra) & set(tables))}')
+        tables.update(extra)
     for name, rows in tables.items():
         pa._write_csv(output / f'{name}.csv', rows)
     with (output / 'per_question.jsonl').open('x', encoding='utf-8') as stream:
@@ -398,8 +419,8 @@ def analyze(repo, prompt_root, root, answer_paths, output, *, labels=tuple(LABEL
         scorer_sha256=hashlib.sha256(Path(official.__file__).read_bytes()).hexdigest(),
         verification={label: (m['common'].get('verification')) for (label, split), m in manifests.items()
                       if split == 'dev'},
-        interpretation=INTERPRETATION,
-        notes=['Exploratory dev 40-question study; one question = 2.5%p. Not comparable to MAIN/Eval results.',
+        interpretation=interpretation,
+        notes=notes if notes is not None else ['Exploratory dev 40-question study; one question = 2.5%p. Not comparable to MAIN/Eval results.',
                'A*_B0 and P1 are the stored earlier prompt-experiment results (read only).',
                'B0->B1 combines the explanatory-parenthesis parser fix and the currency-omission partial rule; '
                'their separate effects are not identified.',
@@ -409,19 +430,20 @@ def analyze(repo, prompt_root, root, answer_paths, output, *, labels=tuple(LABEL
                'P1 comparisons use M total cost (initial plan, retrieval, execution, checks, repair, re-execution).',
                'repair_change compares the parsed initial and repair responses (plan events): identical, '
                'unit_only (only the top-level unit differs), plan_or_operand_changed (anything else).',
-               'Validation vs official crosstab marks review candidates only.'])
+               'Validation vs official crosstab marks review candidates only.'],
+        roots={label: str(path) for label, path in roots.items()})
     (output / 'analysis.json').write_bytes(encoded(dict(meta, tables=tables)))
     return tables
 
 
-def _paired(name, base_label, other_label, scored):
+def _paired(name, base_label, other_label, scored, interpretation=INTERPRETATION):
     base, other = scored[base_label], scored[other_label]
     common = sorted(set(base['runs']) & set(other['runs']))
     correct = lambda data, q: data['final'][1][q]['outcome'] in CORRECT
     a = pa._rate(sum(correct(base, q) for q in common), len(common))
     b = pa._rate(sum(correct(other, q) for q in common), len(common))
     flips = Counter(('C' if correct(base, q) else 'W') + '->' + ('C' if correct(other, q) else 'W') for q in common)
-    row = dict(comparison=name, interpretation=INTERPRETATION.get(name, 'final research goal (P1 vs M)'),
+    row = dict(comparison=name, interpretation=interpretation.get(name, 'final research goal (P1 vs M)'),
                base=base_label, other=other_label, compared_questions=len(common),
                base_final_accuracy=a, other_final_accuracy=b,
                accuracy_diff_pp=100 * (b - a) if common else None,

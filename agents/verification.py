@@ -1,5 +1,6 @@
 """Shared deterministic B checks and one question-wide repair gate."""
 
+import copy
 from dataclasses import asdict
 from .actions import PlanResponse, PlannedResponse, DirectResponse
 from .harness import dumps
@@ -63,11 +64,14 @@ def validate(session, *, plan=None, execution=None, final_result=None, direct_op
 
 
 def request_repair(session, report, *, target, response_schema, llm_needed, tools_needed, response_format=None,
-                   guidance=None, prompt_builder=None):
+                   guidance=None, prompt_builder=None, input_builder=None):
     """Reserve all work needed to validate a repair, including the B final stage.
 
     prompt_builder replaces only the repair instruction text (M follow-up B2); None keeps
-    the existing _repair_prompt. Budget, history and cost tracking are unchanged.
+    the existing _repair_prompt. input_builder (M follow-up B4/B6) builds the model input of this
+    call from the full conversation; the conversation itself is kept, and the actual input is
+    recorded. Its build time falls inside the repair cost. Budget, history and cost tracking
+    are otherwise unchanged.
     """
     if session.repair_count >= 1:
         session.fail('repair_limit_exhausted')
@@ -80,8 +84,16 @@ def request_repair(session, report, *, target, response_schema, llm_needed, tool
         tool_latency=session.tool_latency, validation_latency=session.validation_latency, started=session.clock())
     build = prompt_builder or _repair_prompt
     session.messages.append({'role': 'user', 'content': build(session, report, target, response_schema, guidance)})
+    model_input = None
+    if input_builder is not None:
+        started = session.clock()
+        model_input, removed = input_builder(session.messages)
+        session.record(dict(event='repair_input', builder=getattr(input_builder, 'version', None),
+            messages=copy.deepcopy(model_input), removed=removed,
+            characters_full=sum(len(m['content']) for m in session.messages),
+            characters_input=sum(len(m['content']) for m in model_input), build_latency=session.clock()-started))
     before = dict(calls=len(session.accumulator.calls), tools=session.tool_calls, time=session.clock())
-    raw = session.call_llm(response_format=response_format, is_repair=True)
+    raw = session.call_llm(response_format=response_format, is_repair=True, messages=model_input)
     calls = session.accumulator.calls[before['calls']:]
     session.record(dict(event='repair_llm', target=target, issues=report['issues'],
         calls=[asdict(c) for c in calls], latency=session.clock()-before['time']))

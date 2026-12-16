@@ -116,20 +116,23 @@ class Session:
     def observe(self, value):
         self.messages.append({'role': 'user', 'content': dumps({'observation': value})})
 
-    def call_llm(self, *, response_format: str | None = None, is_repair: bool = False):
+    def call_llm(self, *, response_format: str | None = None, is_repair: bool = False, messages=None):
+        # messages: the actual model input when it differs from the conversation (M follow-up B4/B6
+        # repair only). The engine and callbacks receive it; self.messages stays the full history.
         if self.attempts >= self.llm_limit:
             self.fail('llm_budget_exhausted')
             return None
         self.attempts += 1
+        model_input = self.messages if messages is None else messages
         engine_constrained = bool(getattr(self.engine, 'constrained_decoding', False))
         repair_constrained = bool(getattr(self.engine, 'constrained_repair', True))
         use_constraint = response_format is not None and engine_constrained and (not is_repair or repair_constrained)
-        run = self.manager.on_llm_start({'name': 'QwenEngine'}, [dumps(self.messages)])[0] if self.manager else None
+        run = self.manager.on_llm_start({'name': 'QwenEngine'}, [dumps(model_input)])[0] if self.manager else None
         try:
             if use_constraint:
-                generated = self.engine.generate(copy.deepcopy(self.messages), response_format=response_format)
+                generated = self.engine.generate(copy.deepcopy(model_input), response_format=response_format)
             else:
-                generated = self.engine.generate(copy.deepcopy(self.messages))
+                generated = self.engine.generate(copy.deepcopy(model_input))
         except Exception as exc:
             # Unexpected adapter exception has unknown costs, not an invented call.
             if run: run.on_llm_error(exc)

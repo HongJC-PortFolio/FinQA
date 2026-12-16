@@ -33,19 +33,19 @@ def runtime_shard():
     return pe.RUNTIME_SHARD
 
 
-def store_config(repo, output, label, split, *, revision, question_ids=None, resume=False):
-    condition, prompt_variant, verification_variant = LABELS[label]
+def store_config(repo, output, label, split, *, revision, question_ids=None, resume=False, catalog=None):
+    condition, prompt_variant, verification_variant = (catalog or LABELS)[label]
     questions, manifest = split_files(repo, split)
     return dict(FIXED_SETTINGS, questions=str(questions), dataset_manifest=str(manifest), output=str(output),
                 revision=revision, conditions=[condition], question_ids=question_ids, resume=resume,
                 prompt_variant=prompt_variant, verification_variant=verification_variant)
 
 
-def check_store(manifest, label, split, *, dataset_sha256=None, code=None):
+def check_store(manifest, label, split, *, dataset_sha256=None, code=None, catalog=None):
     """Reject a store whose recorded condition/prompt/verifier/data/code differs from this label."""
     common = manifest['common']
     settings = common['settings']
-    condition, prompt_variant, verification_variant = LABELS[label]
+    condition, prompt_variant, verification_variant = (catalog or LABELS)[label]
     recorded = (settings['conditions'], settings.get('prompt_variant'), settings.get('verification_variant'))
     if recorded != ([condition], prompt_variant, verification_variant):
         raise ValueError(f'{label}/{split}: store condition {recorded} does not match')
@@ -62,14 +62,14 @@ def check_store(manifest, label, split, *, dataset_sha256=None, code=None):
         raise ValueError(f'{label}/{split}: store was produced by different code {common["code"]}')
 
 
-def completed(root, label, split, *, exclude=None, dataset_sha256=None, code=None):
+def completed(root, label, split, *, exclude=None, dataset_sha256=None, code=None, catalog=None):
     """Execution keys stored by all shards except `exclude`; duplicates across shards are errors."""
     done, owners = {}, {}
     for shard in shards(root, label, split):
         if exclude is not None and shard.name == exclude:
             continue
         manifest, _, records = read_store(shard)  # Checksums, locks, temp files, identity.
-        check_store(manifest, label, split, dataset_sha256=dataset_sha256, code=code)
+        check_store(manifest, label, split, dataset_sha256=dataset_sha256, code=code, catalog=catalog)
         for identity, record in records.items():
             if identity in done:
                 raise ValueError(f'{label}/{split}: duplicate execution {identity} in {owners[identity]} and {shard.name}')
@@ -78,7 +78,7 @@ def completed(root, label, split, *, exclude=None, dataset_sha256=None, code=Non
 
 
 def run_store(repo, root, label, split, *, revision, engine_factory, question_ids=None, resume=False,
-              runtime=None, provenance_factory=provenance, shard=None):
+              runtime=None, provenance_factory=provenance, shard=None, catalog=None):
     """Run one label/split, skipping questions any shard already holds (failed results included)."""
     shard = shard or runtime_shard()
     questions_path, _ = split_files(repo, split)
@@ -88,8 +88,8 @@ def run_store(repo, root, label, split, *, revision, engine_factory, question_id
     if question_ids is not None and not set(question_ids) <= set(dataset['qids']):
         raise ValueError(f'{split}: selected qids not in the question file')
     wanted = list(dataset['qids'] if question_ids is None else question_ids)
-    condition = LABELS[label][0]
-    prior = completed(root, label, split, exclude=shard, dataset_sha256=dataset['sha256'], code=code)
+    condition = (catalog or LABELS)[label][0]
+    prior = completed(root, label, split, exclude=shard, dataset_sha256=dataset['sha256'], code=code, catalog=catalog)
     if prior and not resume:
         raise FileExistsError(f'{label}/{split}: earlier results exist; set resume=True to continue')
     remaining = [q for q in wanted if (q, condition, 1) not in prior]
@@ -97,19 +97,19 @@ def run_store(repo, root, label, split, *, revision, engine_factory, question_id
     if not remaining:
         return dict(label=label, split=split, shard=None, selected=0, executed=0, skipped=len(wanted))
     if (output / 'manifest.json').exists():
-        check_store(read_store(output)[0], label, split, dataset_sha256=dataset['sha256'], code=code)
+        check_store(read_store(output)[0], label, split, dataset_sha256=dataset['sha256'], code=code, catalog=catalog)
     config = store_config(repo, output, label, split, revision=revision, question_ids=remaining,
-                          resume=(output / 'manifest.json').exists())
+                          resume=(output / 'manifest.json').exists(), catalog=catalog)
     result = run_experiment(config, engine_factory=engine_factory, runtime=runtime,
                             provenance_factory=provenance_factory)
     return dict(label=label, split=split, shard=shard, **{k: result[k] for k in ('selected', 'executed', 'skipped')})
 
 
 def run_all(repo, root, *, labels, splits, revision, engine_factory, question_ids=None, resume=False,
-            runtime=None, provenance_factory=provenance):
+            runtime=None, provenance_factory=provenance, catalog=None):
     """Run labels x splits in a fixed order with one shared engine. question_ids: {split: [qid]} or None."""
     for label in labels:
-        if label not in LABELS:
+        if label not in (catalog or LABELS):
             raise ValueError(f'unknown label {label}')
     for split in splits:
         if split not in SPLITS:
@@ -122,21 +122,22 @@ def run_all(repo, root, *, labels, splits, revision, engine_factory, question_id
                 continue
             reports.append(run_store(repo, root, label, split, revision=revision, engine_factory=engine_factory,
                                      question_ids=selected, resume=resume, runtime=runtime,
-                                     provenance_factory=provenance_factory))
+                                     provenance_factory=provenance_factory, catalog=catalog))
     return reports
 
 
-def status(repo, root, *, labels=tuple(LABELS), splits=tuple(SPLITS)):
+def status(repo, root, *, labels=None, splits=tuple(SPLITS), catalog=None):
     """Completion per label/split across shards (question files only; no answers)."""
     rows = []
-    for label in labels:
+    catalog = catalog or LABELS
+    for label in (tuple(catalog) if labels is None else labels):
         for split in splits:
             questions_path, _ = split_files(repo, split)
             _, dataset = read_questions(questions_path)
-            condition = LABELS[label][0]
+            condition = catalog[label][0]
             row = dict(label=label, split=split, expected=dataset['count'], shards=len(shards(root, label, split)))
             try:
-                done = completed(root, label, split, dataset_sha256=dataset['sha256'])
+                done = completed(root, label, split, dataset_sha256=dataset['sha256'], catalog=catalog)
             except ValueError as exc:
                 rows.append(dict(row, error=str(exc)))
                 continue
@@ -149,8 +150,8 @@ def status(repo, root, *, labels=tuple(LABELS), splits=tuple(SPLITS)):
     return rows
 
 
-def definitions():
+def definitions(catalog=None):
     """Prompt and verification hashes of every label (printed by the notebooks)."""
     return {label: dict(prompt_sha256=prompt_definition(a)['system_prompt_sha256'],
                         verification=verification_definition(b))
-            for label, (_, a, b) in LABELS.items()}
+            for label, (_, a, b) in (catalog or LABELS).items()}

@@ -10,7 +10,9 @@ Option B (v1-strict-schema) constraint scope:
 - CalculationStep matches v1 agents.schemas.CalculationStep exactly:
   operator pattern ^[A-Za-z][A-Za-z0-9_]*$ and operands minItems=1 (no
   execute_plan operator enum or arity restrictions, keeping execution/repair
-  error boundaries identical to v1).
+  error boundaries identical to v1). Exception: the M follow-up B5/B6 repair grammar
+  (CALCULATOR_SCHEMA_NAMES) adds the execute_plan operator enum and exact arity for
+  that one repair call only.
 - Cross-field structural invariants already enforced by v1 Pydantic validators
   (ReadArgs one_mode, CheckArgs check_mode, AgentResult answer_matches_status)
   are encoded in JSON Schema; stateful/semantic checks (e.g.
@@ -38,9 +40,14 @@ SCHEMA_NAMES = (
     # insufficient_evidence. Existing grammars above are unchanged.
     'planned_or_insufficient_response',
     'direct_or_insufficient_response',
+    # M follow-up B5/B6 repair only (H03): the B3 plan union with execute_plan's fixed operators and
+    # their exact operand counts. Initial generation and every grammar above are unchanged.
+    'planned_or_insufficient_response_arity',
 )
 # The grammars used by every condition before B3; analysis compares these across stores.
 BASE_SCHEMA_NAMES = SCHEMA_NAMES[:7]
+CALCULATOR_SCHEMA_NAMES = ('planned_or_insufficient_response_arity',)
+_ARITY_STEP_NAMES = {2: 'BinaryCalculatorStep', 1: 'UnaryCalculatorStep'}
 
 CONSTRAINED_SCHEMA_VERSION = 'v1-strict-schema'
 
@@ -344,6 +351,70 @@ def _shared_defs() -> dict:
     }
 
 
+def calculator_arity() -> dict:
+    """execute_plan's operator -> operand count table (the single source; imported lazily so this
+    module's import stays stdlib-only)."""
+    from agents.tools.execute_plan import _ARITY
+    return dict(_ARITY)
+
+
+def _calculator_defs() -> dict:
+    """H03 repair-only definitions: one step shape per operand count, operator limited to that count.
+
+    Operands keep the existing Operand definition and the existing prefixItems/items form; only the
+    operator enum and minItems == maxItems == arity are added. Plan/response wrappers mirror
+    CalculationPlan and PlannedResponse exactly except for the step reference.
+    """
+    by_count = {}
+    for operator, count in calculator_arity().items():
+        by_count.setdefault(count, []).append(operator)
+    if set(by_count) - set(_ARITY_STEP_NAMES):
+        raise ValueError(f'unsupported calculator arity {sorted(by_count)}')
+    defs = {}
+    for count, name in _ARITY_STEP_NAMES.items():
+        defs[name] = {
+            'type': 'object',
+            'properties': {
+                'step_id': {'$ref': '#/$defs/NonEmptyString'},
+                'operator': {'enum': by_count[count]},
+                'operands': {
+                    'type': 'array',
+                    'prefixItems': [{'$ref': '#/$defs/Operand'}],
+                    'items': {'$ref': '#/$defs/Operand'},
+                    'minItems': count,
+                    'maxItems': count,
+                },
+            },
+            'required': ['step_id', 'operator', 'operands'],
+            'additionalProperties': False,
+        }
+    defs['CalculatorStep'] = {'anyOf': [{'$ref': f'#/$defs/{name}'} for name in _ARITY_STEP_NAMES.values()]}
+    defs['CalculatorPlan'] = {
+        'type': 'object',
+        'properties': {
+            'steps': {
+                'type': 'array',
+                'prefixItems': [{'$ref': '#/$defs/CalculatorStep'}],
+                'items': {'$ref': '#/$defs/CalculatorStep'},
+                'minItems': 1,
+            }
+        },
+        'required': ['steps'],
+        'additionalProperties': False,
+    }
+    defs['CalculatorPlannedResponse'] = {
+        'type': 'object',
+        'properties': {
+            'kind': {'const': 'plan'},
+            'plan': {'$ref': '#/$defs/CalculatorPlan'},
+            'unit': {'$ref': '#/$defs/NullableString'},
+        },
+        'required': ['kind', 'plan'],
+        'additionalProperties': False,
+    }
+    return defs
+
+
 def _collect_refs(node, seen: set[str]) -> None:
     if isinstance(node, dict):
         ref = node.get('$ref')
@@ -379,6 +450,8 @@ def build_generation_schema(name: str) -> dict:
     if name not in SCHEMA_NAMES:
         raise ValueError(f'Unknown constrained schema name: {name!r}')
     defs = _shared_defs()
+    if name in CALCULATOR_SCHEMA_NAMES:  # Added only here, so every other grammar stays byte-identical.
+        defs.update(_calculator_defs())
     roots = {
         'action': {
             'anyOf': [
@@ -414,6 +487,13 @@ def build_generation_schema(name: str) -> dict:
         'plan_args': defs['PlanArgs'],
         'check_args': defs['CheckArgs'],
     }
+    if name in CALCULATOR_SCHEMA_NAMES:
+        roots[name] = {
+            'anyOf': [
+                {'$ref': '#/$defs/CalculatorPlannedResponse'},
+                {'$ref': '#/$defs/InsufficientResponse'},
+            ]
+        }
     return _prune_defs(roots[name], defs)
 
 

@@ -12,10 +12,15 @@ Exploratory, opt-in conditions for M only. Nothing here changes P1, V3 P1+B or t
   "original kind OR insufficient_evidence" (plan -> plan|insufficient_evidence,
   direct -> direct|insufficient_evidence). The same union is used for the prompt contract, the
   XGrammar grammar (agents/constrained_decoding.py) and the Python kind check in verify_m.
+- B4-B6 (repair structure 2x2, all on top of B3; B3's verifier, repair prompt, contract and kind check):
+  B4 = H04 repair model input without verified duplicates (agents/repair_input.py),
+  B5 = H03 repair grammar with execute_plan's operator enum and exact arity (plan repairs only;
+  a direct target has no calculation step and keeps B3's grammar), B6 = B4 + B5 unchanged.
 B0 is not defined here: it is the stored result of the earlier prompt experiment.
 """
 
 import hashlib
+from pathlib import Path
 from typing import Annotated
 
 from pydantic import Field, RootModel
@@ -24,7 +29,9 @@ from .actions import DirectResponse, InsufficientResponse, PlannedResponse
 from .harness import dumps
 from .tools.numbers import extract_numbers
 
-VERIFICATION_VARIANTS = ('B1', 'B2', 'B3')
+VERIFICATION_VARIANTS = ('B1', 'B2', 'B3', 'B4', 'B5', 'B6')
+# B3-family variant -> (H04 repair-input dedup, H03 calculator grammar)
+REPAIR_STRUCTURE = {'B3': (False, False), 'B4': (True, False), 'B5': (False, True), 'B6': (True, True)}
 CHECK_OPTIONS = {'currency_omission_partial': True}
 
 # Added once per distinct error code that actually occurs (status='error' only).
@@ -165,7 +172,38 @@ def b3_contract(original_kind):
 def repair_builder(variant):
     if variant not in VERIFICATION_VARIANTS:
         raise ValueError(f'unknown verification variant {variant!r}')
-    return {'B2': compromise_repair_prompt, 'B3': b3_repair_prompt}.get(variant)
+    if variant in REPAIR_STRUCTURE:  # B4-B6 keep B3's repair instruction text unchanged.
+        return b3_repair_prompt
+    return {'B2': compromise_repair_prompt}.get(variant)
+
+
+# ---------- B4-B6: repair structure (H04 input, H03 grammar) ----------
+
+# original kind -> H03 grammar. Direct responses have no calculation step: B3's grammar is kept.
+CALCULATOR_FORMATS = {PlannedResponse: 'planned_or_insufficient_response_arity'}
+
+
+def repair_setup(variant, original_kind):
+    """Everything verify_m varies for one repair of `original_kind` under `variant`.
+
+    contract None keeps the existing contract/format/kind rule (B1/B2, or a kind never repaired).
+    """
+    builder = repair_builder(variant)
+    setup = dict(prompt_builder=builder, contract=None, response_format=None, allowed_switch=None,
+                 input_builder=None)
+    if variant not in REPAIR_STRUCTURE:
+        return setup
+    dedup, calculator = REPAIR_STRUCTURE[variant]
+    b3 = b3_contract(original_kind)
+    if b3 is not None:
+        contract, response_format = b3
+        if calculator:
+            response_format = CALCULATOR_FORMATS.get(original_kind, response_format)
+        setup.update(contract=contract, response_format=response_format, allowed_switch=InsufficientResponse)
+    if dedup:
+        from .repair_input import deduplicated_repair_input
+        setup['input_builder'] = deduplicated_repair_input
+    return setup
 
 
 def parser_fix_applied():
@@ -193,7 +231,7 @@ def _sample_prompts(variant):
     report = dict(issues=issues)
     plan_target = dict(kind='plan', plan=dict(steps=[]), unit=None)
     direct_target = dict(kind='direct', operand=dict(kind='document', evidence_id='sample_row', value=1), unit=None)
-    schema = (lambda kind: B3_CONTRACTS[kind][0]) if variant == 'B3' else (lambda kind: kind)
+    schema = (lambda kind: B3_CONTRACTS[kind][0]) if variant in REPAIR_STRUCTURE else (lambda kind: kind)
     return [build(_SampleSession(), report, plan_target, schema(PlannedResponse).model_json_schema()),
             build(_SampleSession(), report, direct_target, schema(DirectResponse).model_json_schema())]
 
@@ -206,17 +244,30 @@ def verification_definition(variant):
         raise ValueError('explanatory-parenthesis parser fix is not in effect; B1/B2 require it')
     samples = _sample_prompts(variant)
     definition = dict(variant=variant, check_options=dict(CHECK_OPTIONS),
-                      repair_prompt={'B2': 'compromise', 'B3': 'existing_plus_insufficient'}.get(variant, 'existing'),
+                      repair_prompt=('existing_plus_insufficient' if variant in REPAIR_STRUCTURE
+                                     else {'B2': 'compromise'}.get(variant, 'existing')),
                       parser_fix='explanatory_parenthesis', parser_fix_applied=True,
                       repair_guidance_sha256=hashlib.sha256(dumps(REPAIR_GUIDANCE).encode()).hexdigest(),
                       repair_sample_sha256=hashlib.sha256(dumps(samples).encode()).hexdigest())
-    if variant == 'B3':  # Extra keys only for B3, so stored B1/B2 definitions stay identical.
-        from .constrained_decoding import schema_json
+    if variant in REPAIR_STRUCTURE:  # Extra keys only for B3+, so stored B1/B2 definitions stay identical.
+        from .constrained_decoding import calculator_arity, schema_json
+        formats = {kind: repair_setup(variant, kind)['response_format'] for kind in B3_CONTRACTS}
         definition.update(
             repair_transitions={'plan': ['plan', 'insufficient_evidence'],
                                 'direct': ['direct', 'insufficient_evidence']},
             repair_grammar_sha256={name: hashlib.sha256(schema_json(name).encode()).hexdigest()
-                                   for _, name in B3_CONTRACTS.values()},
+                                   for name in formats.values()},
             repair_contract_sha256={name: hashlib.sha256(dumps(model.model_json_schema()).encode()).hexdigest()
                                     for model, name in B3_CONTRACTS.values()})
+        if variant != 'B3':  # B4-B6 only, so the stored B3 definition stays identical.
+            dedup, calculator = REPAIR_STRUCTURE[variant]
+            from . import repair_input
+            definition.update(
+                repair_structure=dict(input_dedup=dedup, calculator_grammar=calculator),
+                repair_formats={kind.__name__: name for kind, name in formats.items()},
+                # Line endings normalized: the same source on Windows and Colab hashes identically.
+                repair_input=(dict(builder=repair_input.VERSION, source_sha256=hashlib.sha256(
+                    Path(repair_input.__file__).read_bytes().replace(b'\r\n', b'\n')).hexdigest())
+                    if dedup else None),
+                repair_operator_arity=calculator_arity() if calculator else None)
     return definition
