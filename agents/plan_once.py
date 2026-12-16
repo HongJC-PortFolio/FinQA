@@ -160,13 +160,13 @@ def run_plan_once(question, engine, *, verification_node=None, experiment=True, 
         from .prompt_variants import variant_messages
         messages = variant_messages(question, prompt_variant)
     if verification_variant is not None:
-        from .verification_variants import VERIFICATION_VARIANTS, CHECK_OPTIONS
+        from .verification_variants import VERIFICATION_VARIANTS, check_options
         if verification_variant not in VERIFICATION_VARIANTS or verification_node is None:
             raise ValueError('verification_variant requires M verification and one of ' + '/'.join(VERIFICATION_VARIANTS))
     session = prepare(question, engine, messages, clock, callbacks, experiment)
     if verification_variant is not None:
         # Host-owned option: never part of the LLM-visible messages or tool arguments.
-        session.check_options = dict(CHECK_OPTIONS)
+        session.check_options = check_options(verification_variant)
     monitor = memory_for(experiment, memory_monitor)
     monitor.start()
     try:

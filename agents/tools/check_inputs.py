@@ -179,11 +179,13 @@ def _check_direct(question, evidence, provided, header_info, header, direct_oper
 def check_inputs(question: QuestionInput, plan: CalculationPlan | dict | None,
                  provided_evidence_ids: Collection[str], final_result: AgentResult | dict | None = None,
                  *, execution=None, direct_operand: DocumentOperand | dict | None = None,
-                 currency_omission_partial: bool = False) -> CheckResult:
+                 currency_omission_partial: bool = False, scale_conversion_check: bool = False) -> CheckResult:
     """provided_evidence_ids must come from host-maintained delivery history, not LLM claims.
 
     currency_omission_partial is an opt-in for the M follow-up experiment (B1/B2) only; the
     default keeps the existing policy for every other caller (P1+B, M, tools).
+    scale_conversion_check is an opt-in for the B8 follow-up only (agents/tools/scale_check.py): it
+    may add one scale_conversion_missing error to a calculation check and never removes an issue.
     """
     question = QuestionInput.model_validate(question.model_dump())
     if isinstance(provided_evidence_ids, str) or not all(isinstance(e, str) for e in provided_evidence_ids):
@@ -305,6 +307,9 @@ def check_inputs(question: QuestionInput, plan: CalculationPlan | dict | None,
                 issues.append(_currency_omitted_issue(unit, final.unit))
             elif final.unit is None or canonical_unit(final.unit) != unit:
                 issues.append(Issue(code='final_unit_mismatch', message='Final unit does not match the explicit result unit.', details={'expected': unit, 'actual': final.unit}))
+            if scale_conversion_check:
+                from .scale_check import scale_conversion_issues
+                issues.extend(scale_conversion_issues(question, evidence, provided, steps, final))
     status = 'invalid' if any(i.status == 'error' for i in issues) else 'partial' if issues else 'valid'
     return CheckResult(status=status, issues=issues, execution=execution,
         repair_context={'qid': question.qid, 'question': question.question,

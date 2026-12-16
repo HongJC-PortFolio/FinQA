@@ -16,6 +16,10 @@ Exploratory, opt-in conditions for M only. Nothing here changes P1, V3 P1+B or t
   B4 = H04 repair model input without verified duplicates (agents/repair_input.py),
   B5 = H03 repair grammar with execute_plan's operator enum and exact arity (plan repairs only;
   a direct target has no calculation step and keeps B3's grammar), B6 = B4 + B5 unchanged.
+- B8: B5 unchanged plus one opt-in check_inputs rule, scale_conversion_missing (agents/tools/scale_check.py):
+  a requested thousand/million/billion result scale that differs from the cited values' explicit scale
+  with no conversion on the calculation path. Repair prompt, contract, grammar and policies are B5's.
+  B7 (year correspondence, H08) is on hold and not defined.
 B0 is not defined here: it is the stored result of the earlier prompt experiment.
 """
 
@@ -29,10 +33,21 @@ from .actions import DirectResponse, InsufficientResponse, PlannedResponse
 from .harness import dumps
 from .tools.numbers import extract_numbers
 
-VERIFICATION_VARIANTS = ('B1', 'B2', 'B3', 'B4', 'B5', 'B6')
-# B3-family variant -> (H04 repair-input dedup, H03 calculator grammar)
-REPAIR_STRUCTURE = {'B3': (False, False), 'B4': (True, False), 'B5': (False, True), 'B6': (True, True)}
+VERIFICATION_VARIANTS = ('B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B8')
+# B3-family variant -> (H04 repair-input dedup, H03 calculator grammar). B8 = B5's repair structure.
+REPAIR_STRUCTURE = {'B3': (False, False), 'B4': (True, False), 'B5': (False, True), 'B6': (True, True),
+                    'B8': (False, True)}
 CHECK_OPTIONS = {'currency_omission_partial': True}
+# B8 = B5 + one opt-in check: a missing thousand/million/billion conversion (agents/tools/scale_check.py).
+SCALE_CHECK_VARIANTS = ('B8',)
+
+
+def check_options(variant):
+    """Host-owned check_inputs options of a variant: B1-B6 exactly CHECK_OPTIONS; B8 adds the scale check."""
+    options = dict(CHECK_OPTIONS)
+    if variant in SCALE_CHECK_VARIANTS:
+        options['scale_conversion_check'] = True
+    return options
 
 # Added once per distinct error code that actually occurs (status='error' only).
 REPAIR_GUIDANCE = {
@@ -243,7 +258,7 @@ def verification_definition(variant):
     if not parser_fix_applied():
         raise ValueError('explanatory-parenthesis parser fix is not in effect; B1/B2 require it')
     samples = _sample_prompts(variant)
-    definition = dict(variant=variant, check_options=dict(CHECK_OPTIONS),
+    definition = dict(variant=variant, check_options=check_options(variant),
                       repair_prompt=('existing_plus_insufficient' if variant in REPAIR_STRUCTURE
                                      else {'B2': 'compromise'}.get(variant, 'existing')),
                       parser_fix='explanatory_parenthesis', parser_fix_applied=True,
@@ -270,4 +285,8 @@ def verification_definition(variant):
                     Path(repair_input.__file__).read_bytes().replace(b'\r\n', b'\n')).hexdigest())
                     if dedup else None),
                 repair_operator_arity=calculator_arity() if calculator else None)
+    if variant in SCALE_CHECK_VARIANTS:  # B8 only, so every stored B1-B6 definition stays identical.
+        from .tools import scale_check
+        definition['scale_check'] = dict(code=scale_check.CODE, source_sha256=hashlib.sha256(
+            Path(scale_check.__file__).read_bytes().replace(b'\r\n', b'\n')).hexdigest())
     return definition

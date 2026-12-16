@@ -38,7 +38,7 @@ class RunnerConfig(SchemaModel):
     # Exploratory M initial-prompt experiment (agents/prompt_variants.py). None = existing behavior.
     prompt_variant: Literal['A0', 'A1', 'A2', 'A3'] | None = None
     # Exploratory M verifier/repair follow-up (agents/verification_variants.py). None = existing behavior.
-    verification_variant: Literal['B1', 'B2', 'B3', 'B4', 'B5', 'B6'] | None = None
+    verification_variant: Literal['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B8'] | None = None
     main_experiment: bool = False
     policies_confirmed: bool = False
     gpu_device: int = Field(default=0, ge=0)

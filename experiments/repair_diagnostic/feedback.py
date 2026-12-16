@@ -94,24 +94,27 @@ def _kind(target):
     return DirectResponse if isinstance(target, dict) and target.get('kind') == 'direct' else PlannedResponse
 
 
-def new_session(item, engine=None, clock=time.perf_counter):
-    """Shared start of every condition: A1 messages + one read_evidence of all original evidence."""
+def new_session(item, engine=None, clock=time.perf_counter, options=None):
+    """Shared start of every condition: A1 messages + one read_evidence of all original evidence.
+    options: check_inputs options (default B5's CHECK_OPTIONS; the B8 follow-up passes check_options('B8'))."""
     question = QuestionInput.model_validate(item.question)
     session = prepare(question, engine, variant_messages(question, PROMPT_VARIANT), clock, (), True)
-    session.check_options = dict(CHECK_OPTIONS)
+    session.check_options = dict(CHECK_OPTIONS if options is None else options)
     ids = [e.evidence_id for e in original_evidence(question)]
     tool_call(session, 'read_evidence', {'evidence_ids': ids})
     return session
 
 
-def build_context(item, response=None, *, engine=None, clock=time.perf_counter):
+def build_context(item, response=None, *, engine=None, clock=time.perf_counter, raw=None, options=None):
     """Session up to (not including) the repair instruction, with the pre-generated initial response.
 
     response defaults to the item's model-facing initial response; the evaluation-only reference
     response is passed only to separate injection-caused issues from pre-existing ones.
+    raw: an exact stored model output to use instead (B8 follow-up: the model's own C0 output).
     """
-    session = new_session(item, engine, clock)
-    raw = raw_response(item.initial_response if response is None else response)
+    session = new_session(item, engine, clock, options)
+    if raw is None:
+        raw = raw_response(item.initial_response if response is None else response)
     # Stand-in for the initial model turn (no model call): appended as the assistant message the model
     # would have produced; provided evidence is released exactly as Session.call_llm does after a call.
     session.messages.append({'role': 'assistant', 'content': raw})
