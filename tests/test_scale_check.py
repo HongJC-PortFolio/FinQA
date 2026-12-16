@@ -210,8 +210,8 @@ class ProtectedCaseTests(unittest.TestCase):
 
 class VariantTests(unittest.TestCase):
     def test_b5_and_earlier_unchanged(self):
-        self.assertEqual(vv.VERIFICATION_VARIANTS[-1], 'B8')
-        for variant in vv.VERIFICATION_VARIANTS[:-1]:
+        self.assertEqual(vv.VERIFICATION_VARIANTS[-2:], ('B8', 'B9'))
+        for variant in vv.VERIFICATION_VARIANTS[:-2]:
             self.assertEqual(vv.check_options(variant), vv.CHECK_OPTIONS)
             self.assertNotIn('scale_check', vv.verification_definition(variant))
         self.assertEqual(vv.check_options('B8'), dict(vv.CHECK_OPTIONS, scale_conversion_check=True))

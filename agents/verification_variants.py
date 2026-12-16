@@ -20,6 +20,9 @@ Exploratory, opt-in conditions for M only. Nothing here changes P1, V3 P1+B or t
   a requested thousand/million/billion result scale that differs from the cited values' explicit scale
   with no conversion on the calculation path. Repair prompt, contract, grammar and policies are B5's.
   B7 (year correspondence, H08) is on hold and not defined.
+- B9: B8 unchanged plus one repair-instruction supplement (REPRESENTATION_GUIDANCE), added only when the
+  check report actually holds a scale_conversion_missing error: keep document operands as displayed and
+  express conversions as calculator steps. No value, factor, formula or plan is given.
 B0 is not defined here: it is the stored result of the earlier prompt experiment.
 """
 
@@ -33,13 +36,13 @@ from .actions import DirectResponse, InsufficientResponse, PlannedResponse
 from .harness import dumps
 from .tools.numbers import extract_numbers
 
-VERIFICATION_VARIANTS = ('B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B8')
+VERIFICATION_VARIANTS = ('B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B8', 'B9')
 # B3-family variant -> (H04 repair-input dedup, H03 calculator grammar). B8 = B5's repair structure.
 REPAIR_STRUCTURE = {'B3': (False, False), 'B4': (True, False), 'B5': (False, True), 'B6': (True, True),
-                    'B8': (False, True)}
+                    'B8': (False, True), 'B9': (False, True)}
 CHECK_OPTIONS = {'currency_omission_partial': True}
 # B8 = B5 + one opt-in check: a missing thousand/million/billion conversion (agents/tools/scale_check.py).
-SCALE_CHECK_VARIANTS = ('B8',)
+SCALE_CHECK_VARIANTS = ('B8', 'B9')
 
 
 def check_options(variant):
@@ -179,6 +182,29 @@ def b3_repair_prompt(session, report, target, response_schema, guidance=None):
     return _repair_prompt(session, report, target, response_schema, b3_guidance(target) + (guidance or ''))
 
 
+# ---------- B9: representation supplement for a scale_conversion_missing repair ----------
+
+REPRESENTATION_TRIGGER = 'scale_conversion_missing'
+REPRESENTATION_GUIDANCE = ('REPRESENTATION OF CALCULATIONS\n'
+                           'Keep document operands exactly as displayed in the cited evidence.\n'
+                           'Do not use computed or converted values as document operands.\n'
+                           'Represent calculations and unit conversions as explicit calculator steps.\n'
+                           'Reference intermediate results through result operands.\n'
+                           'Use constant operands for mathematical calculation factors.\n')
+REPRESENTATION_VARIANTS = ('B9',)
+
+
+def representation_triggered(report):
+    return any(i.get('code') == REPRESENTATION_TRIGGER and i.get('status', 'error') == 'error'
+               for i in report.get('issues', []))
+
+
+def b9_repair_prompt(session, report, target, response_schema, guidance=None):
+    """B3/B5/B8 repair prompt; REPRESENTATION_GUIDANCE only when the report holds the trigger error."""
+    extra = REPRESENTATION_GUIDANCE if representation_triggered(report) else ''
+    return b3_repair_prompt(session, report, target, response_schema, extra + (guidance or ''))
+
+
 def b3_contract(original_kind):
     """(prompt contract model, response_format) for a B3 repair, or None for kinds that are never repaired."""
     return B3_CONTRACTS.get(original_kind)
@@ -187,7 +213,9 @@ def b3_contract(original_kind):
 def repair_builder(variant):
     if variant not in VERIFICATION_VARIANTS:
         raise ValueError(f'unknown verification variant {variant!r}')
-    if variant in REPAIR_STRUCTURE:  # B4-B6 keep B3's repair instruction text unchanged.
+    if variant in REPRESENTATION_VARIANTS:
+        return b9_repair_prompt
+    if variant in REPAIR_STRUCTURE:  # B4-B6 and B8 keep B3's repair instruction text unchanged.
         return b3_repair_prompt
     return {'B2': compromise_repair_prompt}.get(variant)
 
@@ -289,4 +317,7 @@ def verification_definition(variant):
         from .tools import scale_check
         definition['scale_check'] = dict(code=scale_check.CODE, source_sha256=hashlib.sha256(
             Path(scale_check.__file__).read_bytes().replace(b'\r\n', b'\n')).hexdigest())
+    if variant in REPRESENTATION_VARIANTS:  # B9 only, so the stored B8 definition stays identical.
+        definition['repair_supplement'] = dict(trigger=REPRESENTATION_TRIGGER, text=REPRESENTATION_GUIDANCE,
+                                               sha256=hashlib.sha256(REPRESENTATION_GUIDANCE.encode()).hexdigest())
     return definition
