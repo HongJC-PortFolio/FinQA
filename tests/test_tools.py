@@ -90,6 +90,53 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(values, [1234, 12345])
         self.assertEqual([n.value for n in extract_numbers('Rate 5% and .455.')], [5, .455])
 
+    def test_explanatory_parenthesis_numbers_extracted(self):
+        def values(text): return [(n.value, n.unit) for n in extract_numbers(text)]
+        # Existing literals keep value, sign and unit.
+        for text, expected in (('100', [(100, None)]), ('$100', [(100, '$')]), ('(100)', [(-100, None)]),
+                               ('($100)', [(-100, '$')]), ('(100 million)', [(-100, 'million')]),
+                               ('(10%)', [(-10, '%')]), ('-100', [(-100, None)])):
+            with self.subTest(text=text):
+                self.assertEqual(values(text), expected)
+        # A number closing an explanatory parenthesis is no longer dropped; no word list is involved.
+        for text, expected in (('(approximately $100)', [(100, '$')]), ('( approximately $ 100 )', [(100, '$')]),
+                               ('(about $100)', [(100, '$')]), ('(equivalent to $100)', [(100, '$')]),
+                               ('(approximately $1,000.50)', [(1000.5, '$')]), ('(approximately 10%)', [(10, '%')]),
+                               ('(approximately -100)', [(-100, None)]), ('(roughly 2 million)', [(2, 'million')]),
+                               ('(zzz qqq $7)', [(7, '$')]), ('Price (approximately $ 1029 ) .', [(1029, '$')])):
+            with self.subTest(text=text):
+                self.assertEqual(values(text), expected)
+        # Several parentheses, mixed with accounting negatives; order kept, no duplicates.
+        self.assertEqual(values('Revenue 50 (about $5) and cost (20) (approximately $7) and ($3).'),
+                         [(50, None), (5, '$'), (-20, None), (7, '$'), (-3, '$')])
+
+    def test_explanatory_parenthesis_keeps_strict_rejections(self):
+        for text in ('100)', 'value 100)', '(approximately $1,00)', '(approximately --100)', '(approximately $)',
+                     '(approximately nan)', '(approximately 1..2)', '(USD 100)', '(in millions 100)',
+                     '(2019: $100)', '(outer (approximately $100))', ') x (approximately 100)',
+                     '(approximately 100) shares'):
+            with self.subTest(text=text):
+                self.assertEqual(extract_numbers(text), [])
+        # A prefix holding digits is ambiguous: the standalone 3 was already extracted, 100) stays rejected.
+        self.assertEqual([n.value for n in extract_numbers('(note 3 and 100)')], [3])
+        for raw in ('(approximately $100)', '$100)', '(-5)', '(5', '5)'):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                parse_number(raw)  # Single-literal contract unchanged.
+        self.assertEqual([n.value for n in extract_numbers('Amounts 1,234 and 12345; malformed 1,23; abc100def.')],
+                         [1234, 12345])
+
+    def test_explanatory_parenthesis_value_matches_in_check_inputs(self):
+        q = QuestionInput(qid='synthetic', question='price', table=[], text=[
+            {'id': 'text_3', 'part': 'pre', 'sent': 'The remaining amount ( approximately $ 1029 ) may be used.'},
+            {'id': 'text_5', 'part': 'pre', 'sent': 'The charge was (250) in total.'}])
+        result = check_inputs(q, plan(step('a', 'abs', doc(1029, 'text_3'))), ['text_3'], final(1029, '$'))
+        self.assertNotIn('value_mismatch', {e.code for e in result.issues}, result.issues)
+        # Strict comparisons unchanged: sign and nearby values still mismatch.
+        for value, eid in ((-1029, 'text_3'), (1029.5, 'text_3'), (250, 'text_5')):
+            with self.subTest(value=value):
+                result = check_inputs(q, plan(step('a', 'abs', doc(value, eid))), [eid], final(abs(value)))
+                self.assertIn('value_mismatch', {e.code for e in result.issues})
+
     def test_dollar_aliases_and_other_currencies_unchanged(self):
         for label in ('$', 'dollar', 'dollars', 'USD', 'usd'):
             with self.subTest(label=label):

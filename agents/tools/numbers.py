@@ -73,6 +73,29 @@ def parse_number(raw: str) -> ParsedNumber:
     return ParsedNumber(raw=raw, value=value, unit=canonical_unit(' '.join(parts)) if parts else None)
 
 
+def _explanatory_parenthesis_literal(text: str, start: int, raw: str) -> str | None:
+    """Literal ending an explanatory parenthesis, e.g. '(approximately $100)' -> '$100'.
+
+    Only for a candidate that failed strict parsing solely because it ends with ')'. The ')'
+    must close an earlier '(' in the same text, with no other parenthesis in between, and the
+    text between them must be a non-numeric explanation (letters, no digits), not a unit-only
+    label such as '(USD 100)'. Accounting '(100)' never reaches here: it parses strictly.
+    No word list; nested, numeric or unit-only prefixes keep the previous strict rejection.
+    """
+    if not raw.endswith(')') or '(' in raw:
+        return None
+    opening = text.rfind('(', 0, start)
+    if opening < 0 or text.count('(', 0, opening) != text.count(')', 0, opening):
+        return None  # No opening parenthesis, or it sits inside another (nested/unbalanced).
+    prefix = text[opening + 1:start]
+    if ')' in prefix or not re.search(r'[A-Za-z]', prefix) or re.search(r'\d', prefix):
+        return None
+    if explicit_unit_label(prefix) is not None:
+        return None
+    literal = raw[:-1].rstrip()
+    return literal if literal and '(' not in literal and ')' not in literal else None
+
+
 def extract_numbers(text: str) -> list[ParsedNumber]:
     result = []
     for match in _CANDIDATE.finditer(text):
@@ -83,7 +106,14 @@ def extract_numbers(text: str) -> list[ParsedNumber]:
         try:
             result.append(parse_number(raw))
         except (ValueError, InvalidOperation, OverflowError):
-            continue
+            literal = _explanatory_parenthesis_literal(text, match.start() + len(match.group()) - len(match.group().lstrip()), raw)
+            if literal is None:
+                continue
+            try:
+                # Same strict single-literal contract; only the closing parenthesis is excluded.
+                result.append(parse_number(literal))
+            except (ValueError, InvalidOperation, OverflowError):
+                continue
     return result
 
 
