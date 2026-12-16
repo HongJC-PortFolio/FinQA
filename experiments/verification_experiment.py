@@ -4,7 +4,7 @@ Exploratory follow-up only. Same storage scheme and resume rules as the initial-
 (experiments/prompt_experiment.py, whose helpers are reused) and the same Runner
 (experiments.agent_runner.run_experiment):
 
-    <root>/<label>/<split>/<shard>/   (label: A0_B1, A1_B1, A0_B2, A1_B2; split: dev, dev_unans)
+    <root>/<label>/<split>/<shard>/   (label: A0_B1, A1_B1, A0_B2, A1_B2, A0_B3, A1_B3; split: dev, dev_unans)
 
 B0 (A0_B0, A1_B0) and P1 are NOT run here: they are the stored results of the earlier prompt
 experiment, read only by experiments/verification_analysis.py. Use a root separate from the
@@ -20,7 +20,7 @@ from .agent_runner import provenance, read_questions, run_experiment
 from .runner_storage import read_store
 
 # label: (condition, prompt_variant, verification_variant)
-LABELS = {f'{a}_{b}': ('M', a, b) for b in ('B1', 'B2') for a in ('A0', 'A1')}
+LABELS = {f'{a}_{b}': ('M', a, b) for b in ('B1', 'B2', 'B3') for a in ('A0', 'A1')}
 SPLITS = pe.SPLITS
 FIXED_SETTINGS = pe.FIXED_SETTINGS  # Identical common settings to the earlier experiment.
 SharedEngine = pe.SharedEngine

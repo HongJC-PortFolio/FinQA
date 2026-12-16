@@ -3,7 +3,7 @@
 Labels compared (qid-paired, dev 30 + dev_unans 10):
     P1, A0_B0, A1_B0          stored results of the earlier prompt experiment (read only;
                               earlier labels P1, A0, A1 under its own root)
-    A0_B1, A1_B1, A0_B2, A1_B2  new stores (experiments/verification_experiment.py)
+    A0_B1 .. A1_B3              new stores (experiments/verification_experiment.py; B1, B2, B3)
 
 Reuse is allowed only when the data hashes, model/tokenizer revisions, generation settings,
 constrained decoding, fixed experiment settings, limits and initial prompt hash agree with the
@@ -19,6 +19,7 @@ import hashlib
 from pathlib import Path
 from statistics import mean
 
+from agents.constrained_decoding import BASE_SCHEMA_NAMES
 from scoring import score as official
 from . import prompt_analysis as pa
 from . import prompt_experiment as pe
@@ -33,11 +34,15 @@ LABELS = {'P1': ('P1', 'P1', None, None), 'A0_B0': ('A0', 'M', 'A0', 'B0'), 'A1_
           **{label: (None, 'M', a, b) for label, (_, a, b) in ve.LABELS.items()}}
 PAIRWISE = (('B0->B1', 'A0_B0', 'A0_B1'), ('B0->B1', 'A1_B0', 'A1_B1'),
             ('B1->B2', 'A0_B1', 'A0_B2'), ('B1->B2', 'A1_B1', 'A1_B2'),
-            ('A0->A1', 'A0_B0', 'A1_B0'), ('A0->A1', 'A0_B1', 'A1_B1'), ('A0->A1', 'A0_B2', 'A1_B2'))
+            ('B1->B3', 'A0_B1', 'A0_B3'), ('B1->B3', 'A1_B1', 'A1_B3'),
+            ('A0->A1', 'A0_B0', 'A1_B0'), ('A0->A1', 'A0_B1', 'A1_B1'), ('A0->A1', 'A0_B2', 'A1_B2'),
+            ('A0->A1', 'A0_B3', 'A1_B3'))
 INTERPRETATION = {'B0->B1': 'verifier change (parser fix + currency-omission partial, combined)',
                   'B1->B2': 'compromise repair prompt (combined wording changes)',
+                  'B1->B3': 'repair may switch to insufficient_evidence (contract + short guidance)',
                   'A0->A1': 'initial prompt difference'}
 IDENTITY_PAIRS = (('B1 vs B2', 'A0_B1', 'A0_B2'), ('B1 vs B2', 'A1_B1', 'A1_B2'),
+                  ('B1 vs B3', 'A0_B1', 'A0_B3'), ('B1 vs B3', 'A1_B1', 'A1_B3'),
                   ('B0 vs B1 (reference)', 'A0_B0', 'A0_B1'), ('B0 vs B1 (reference)', 'A1_B0', 'A1_B1'))
 COMPARE_METRICS = ('total_latency', 'input_tokens', 'output_tokens', 'llm_calls', 'tool_calls', 'peak_vram',
                    'max_context_length')
@@ -73,6 +78,9 @@ def comparable(manifest):
     info = engine.get('constrained_decoding_info')
     if isinstance(info, dict):
         info.pop('compile_seconds', None)  # Session-specific wall time.
+        # Grammars added later (B3 repair) are a soft difference; the base grammars must agree.
+        if isinstance(info.get('schemas'), list):
+            info['schemas'] = [s for s in info['schemas'] if s in BASE_SCHEMA_NAMES]
     engine.pop('versions', None)  # Library versions: soft difference.
     settings = {k: common['settings'].get(k) for k in (*pe.FIXED_SETTINGS, 'revision') if k != 'local_files_only'}
     dataset = {k: common['dataset'].get(k) for k in ('sha256', 'answer_sha256', 'manifest_sha256', 'qids', 'count')}
@@ -85,7 +93,8 @@ def soft(manifest):
     return dict(commit=common['code']['commit'], source_sha256=common['code']['source_sha256'],
                 python=common['software'].get('python'), cuda=common['software'].get('cuda'),
                 packages=common['software'].get('packages'), engine_versions=common['engine'].get('versions'),
-                gpu=common['hardware'].get('gpu_models_drivers'))
+                gpu=common['hardware'].get('gpu_models_drivers'),
+                constrained_schemas=(common['engine'].get('constrained_decoding_info') or {}).get('schemas'))
 
 
 def check_compatibility(manifests):
@@ -128,6 +137,8 @@ def repair_change(history):
     initial, repaired = _plans(history)
     if repaired is None or initial is None:
         return 'no_valid_repair_response'
+    if repaired['kind'] != initial['kind']:  # e.g. plan_to_insufficient_evidence (B3 only).
+        return f"{initial['kind']}_to_{repaired['kind']}"
     if repaired == initial:
         return 'identical'
     strip = lambda r: {k: v for k, v in r.items() if k != 'unit'}
@@ -151,6 +162,8 @@ def facts(run):
     initial_plan, repair_plan = _plans(history)
     return dict(summary, raw_initial=initial_llm.get('raw_response') if initial_llm else None,
                 initial_plan=initial_plan, repair_plan=repair_plan, repair_change=repair_change(history),
+                initial_kind=initial_plan['kind'] if initial_plan else None,
+                repair_kind=repair_plan['kind'] if repair_plan else None,
                 initial_currency_omitted=_currency_omitted(first['report']) if first else 0,
                 revalidation_currency_omitted=_currency_omitted(second['report']) if second else 0)
 
@@ -229,6 +242,8 @@ def analyze(repo, prompt_root, root, answer_paths, output, *, labels=tuple(LABEL
                     initial_currency_omitted=fact['initial_currency_omitted'] if fact else None,
                     repaired=fact['repaired'] if fact else None,
                     repair_change=fact['repair_change'] if fact else None,
+                    initial_kind=fact['initial_kind'] if fact else None,
+                    repair_kind=fact['repair_kind'] if fact else None,
                     revalidation=fact['revalidation'] if fact else None,
                     revalidation_issue_codes=fact['revalidation_issue_codes'] if fact else None,
                     validation_review_flag=pa._review_flag(init_correct, fact['initial_validation']) if fact else None)
@@ -322,9 +337,22 @@ def analyze(repo, prompt_root, root, answer_paths, output, *, labels=tuple(LABEL
             repair_identical=changes['identical'], repair_unit_only=changes['unit_only'],
             repair_plan_or_operand_changed=changes['plan_or_operand_changed'],
             repair_no_valid_response=changes['no_valid_repair_response'])
+        # Switches to insufficient_evidence in the repair (B3 only; 0 elsewhere), split by data part:
+        # dev_unans = intended correct refusals, dev = possible new false refusals.
+        switched = [r for r in mine if r.get('repaired') and r.get('repair_kind') == 'insufficient_evidence'
+                    and r.get('initial_kind') != 'insufficient_evidence']
+        repair_row.update(
+            repair_plan_to_insufficient=changes['plan_to_insufficient_evidence'],
+            repair_direct_to_insufficient=changes['direct_to_insufficient_evidence'],
+            repair_to_insufficient_dev=sum(r['split'] == 'dev' for r in switched),
+            repair_to_insufficient_dev_unans=sum(r['split'] == 'dev_unans' for r in switched),
+            repair_to_insufficient_correct=sum(r['final_correct'] for r in switched),
+            repair_to_insufficient_revalidation=dict(Counter(r['revalidation'] for r in switched)) or None)
         for scope, counter in (('all', transitions), ('repaired', rep_transitions)):
             for t in ('W->C', 'C->W', 'C->C', 'W->W'):
                 repair_row[f'{scope}_{t}'] = counter[t]
+        repair_row['initial_correct_preserved_rate'] = pa._rate(
+            transitions['C->C'], transitions['C->C'] + transitions['C->W'])
         for name in ('input_tokens', 'output_tokens', 'llm_latency', 'elapsed'):
             repair_row['mean_repair_' + name], repair_row['measured_repair_' + name] = pa._mean(
                 c.get(name) for c in costs)
@@ -376,6 +404,8 @@ def analyze(repo, prompt_root, root, answer_paths, output, *, labels=tuple(LABEL
                'B0->B1 combines the explanatory-parenthesis parser fix and the currency-omission partial rule; '
                'their separate effects are not identified.',
                'B1->B2 combines several repair-prompt wording changes; single-phrase effects are not identified.',
+               'B1->B3: repair may switch plan/direct -> insufficient_evidence only; repair_to_insufficient_dev counts '
+               'possible new false refusals, repair_to_insufficient_dev_unans intended refusals.',
                'P1 comparisons use M total cost (initial plan, retrieval, execution, checks, repair, re-execution).',
                'repair_change compares the parsed initial and repair responses (plan events): identical, '
                'unit_only (only the top-level unit differs), plan_or_operand_changed (anything else).',

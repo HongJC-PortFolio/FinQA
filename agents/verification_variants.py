@@ -8,15 +8,23 @@ Exploratory, opt-in conditions for M only. Nothing here changes P1, V3 P1+B or t
 - B2: B1's verifier, and the repair instruction text replaced by compromise_repair_prompt.
   Repair trigger, one-repair limit, budget reservation, re-execution, re-check and failure
   policy are the existing verify_m/request_repair/close_repair.
+- B3: B1's verifier and B1's repair prompt plus B3_GUIDANCE, and the repair contract widened only to
+  "original kind OR insufficient_evidence" (plan -> plan|insufficient_evidence,
+  direct -> direct|insufficient_evidence). The same union is used for the prompt contract, the
+  XGrammar grammar (agents/constrained_decoding.py) and the Python kind check in verify_m.
 B0 is not defined here: it is the stored result of the earlier prompt experiment.
 """
 
 import hashlib
+from typing import Annotated
 
+from pydantic import Field, RootModel
+
+from .actions import DirectResponse, InsufficientResponse, PlannedResponse
 from .harness import dumps
 from .tools.numbers import extract_numbers
 
-VERIFICATION_VARIANTS = ('B1', 'B2')
+VERIFICATION_VARIANTS = ('B1', 'B2', 'B3')
 CHECK_OPTIONS = {'currency_omission_partial': True}
 
 # Added once per distinct error code that actually occurs (status='error' only).
@@ -99,10 +107,65 @@ def compromise_repair_prompt(session, report, target, response_schema, guidance=
             'Contract (annotations removed; constraints retained):\n' + dumps(schema))
 
 
+# ---------- B3: insufficient_evidence transition in the one repair ----------
+
+class PlannedOrInsufficientResponse(RootModel[Annotated[PlannedResponse | InsufficientResponse,
+                                                        Field(discriminator='kind')]]):
+    """B3 repair contract for an initial plan response."""
+
+
+class DirectOrInsufficientResponse(RootModel[Annotated[DirectResponse | InsufficientResponse,
+                                                       Field(discriminator='kind')]]):
+    """B3 repair contract for an initial direct response."""
+
+
+# original kind -> (prompt contract model, XGrammar response_format name)
+B3_CONTRACTS = {PlannedResponse: (PlannedOrInsufficientResponse, 'planned_or_insufficient_response'),
+                DirectResponse: (DirectOrInsufficientResponse, 'direct_or_insufficient_response')}
+
+B3_RECHECK = (
+    'Recheck whether the previously supplied evidence contains the information required to answer the original '
+    'question.\n'
+    'If the required values are available, correct the existing response using that evidence.\n'
+    'If the required values cannot be established from the supplied evidence, you may return: '
+    '{"kind":"insufficient_evidence"}\n'
+    'A calculation error, an unsupported operation, or difficulty constructing a plan does not by itself mean that '
+    'evidence is insufficient.\n'
+    'Do not guess missing values or use outside knowledge. Normal multi-step arithmetic and reverse calculations from '
+    'documented values remain allowed.\n')
+B3_SHAPES = {
+    'plan': ('Choose exactly ONE of these two shapes and return only that JSON object:\n'
+             '(1) The entire corrected calculation: {"kind":"plan","plan":{"steps":[...]},"unit":...}.\n'
+             '(2) Only if the required values cannot be established from the supplied evidence: '
+             '{"kind":"insufficient_evidence"} with no other key.\n'
+             'Do not return a "direct" response.\n'),
+    'direct': ('Choose exactly ONE of these two shapes and return only that JSON object:\n'
+               '(1) The entire corrected direct response: {"kind":"direct","operand":{...},"unit":...}.\n'
+               '(2) Only if the required values cannot be established from the supplied evidence: '
+               '{"kind":"insufficient_evidence"} with no other key.\n'
+               'Do not return a "plan" response.\n'),
+}
+
+
+def b3_guidance(target):
+    return B3_RECHECK + B3_SHAPES[_target_kind(target)]
+
+
+def b3_repair_prompt(session, report, target, response_schema, guidance=None):
+    """B1's existing repair prompt; B3 text is inserted through its existing guidance slot only."""
+    from .verification import _repair_prompt  # Lazy: verification imports plan_once.
+    return _repair_prompt(session, report, target, response_schema, b3_guidance(target) + (guidance or ''))
+
+
+def b3_contract(original_kind):
+    """(prompt contract model, response_format) for a B3 repair, or None for kinds that are never repaired."""
+    return B3_CONTRACTS.get(original_kind)
+
+
 def repair_builder(variant):
     if variant not in VERIFICATION_VARIANTS:
         raise ValueError(f'unknown verification variant {variant!r}')
-    return compromise_repair_prompt if variant == 'B2' else None
+    return {'B2': compromise_repair_prompt, 'B3': b3_repair_prompt}.get(variant)
 
 
 def parser_fix_applied():
@@ -117,7 +180,6 @@ class _SampleSession:
 
 def _sample_prompts(variant):
     """Rendered repair text for fixed synthetic inputs (plan and direct targets)."""
-    from .actions import DirectResponse, PlannedResponse
     from .verification import _repair_prompt
     issues = [dict(code=code, message='sample', status='error', step_id='s1', operand_index=0,
                    evidence_id='sample_row', details={}) for code in REPAIR_GUIDANCE]
@@ -131,8 +193,9 @@ def _sample_prompts(variant):
     report = dict(issues=issues)
     plan_target = dict(kind='plan', plan=dict(steps=[]), unit=None)
     direct_target = dict(kind='direct', operand=dict(kind='document', evidence_id='sample_row', value=1), unit=None)
-    return [build(_SampleSession(), report, plan_target, PlannedResponse.model_json_schema()),
-            build(_SampleSession(), report, direct_target, DirectResponse.model_json_schema())]
+    schema = (lambda kind: B3_CONTRACTS[kind][0]) if variant == 'B3' else (lambda kind: kind)
+    return [build(_SampleSession(), report, plan_target, schema(PlannedResponse).model_json_schema()),
+            build(_SampleSession(), report, direct_target, schema(DirectResponse).model_json_schema())]
 
 
 def verification_definition(variant):
@@ -142,8 +205,18 @@ def verification_definition(variant):
     if not parser_fix_applied():
         raise ValueError('explanatory-parenthesis parser fix is not in effect; B1/B2 require it')
     samples = _sample_prompts(variant)
-    return dict(variant=variant, check_options=dict(CHECK_OPTIONS),
-                repair_prompt='compromise' if variant == 'B2' else 'existing',
-                parser_fix='explanatory_parenthesis', parser_fix_applied=True,
-                repair_guidance_sha256=hashlib.sha256(dumps(REPAIR_GUIDANCE).encode()).hexdigest(),
-                repair_sample_sha256=hashlib.sha256(dumps(samples).encode()).hexdigest())
+    definition = dict(variant=variant, check_options=dict(CHECK_OPTIONS),
+                      repair_prompt={'B2': 'compromise', 'B3': 'existing_plus_insufficient'}.get(variant, 'existing'),
+                      parser_fix='explanatory_parenthesis', parser_fix_applied=True,
+                      repair_guidance_sha256=hashlib.sha256(dumps(REPAIR_GUIDANCE).encode()).hexdigest(),
+                      repair_sample_sha256=hashlib.sha256(dumps(samples).encode()).hexdigest())
+    if variant == 'B3':  # Extra keys only for B3, so stored B1/B2 definitions stay identical.
+        from .constrained_decoding import schema_json
+        definition.update(
+            repair_transitions={'plan': ['plan', 'insufficient_evidence'],
+                                'direct': ['direct', 'insufficient_evidence']},
+            repair_grammar_sha256={name: hashlib.sha256(schema_json(name).encode()).hexdigest()
+                                   for _, name in B3_CONTRACTS.values()},
+            repair_contract_sha256={name: hashlib.sha256(dumps(model.model_json_schema()).encode()).hexdigest()
+                                    for model, name in B3_CONTRACTS.values()})
+    return definition

@@ -14,7 +14,7 @@ from typing import Annotated, Literal, TypedDict
 from pydantic import Field, RootModel
 from langgraph.graph import StateGraph, START, END
 from langsmith import tracing_context
-from .actions import FinalAction, PlanArgs, PlannedResponse, DirectResponse, ToolAction, parse_action
+from .actions import FinalAction, PlanArgs, PlannedResponse, DirectResponse, InsufficientResponse, ToolAction, parse_action
 from .harness import Session, prepare, finish, memory_for
 from .p1 import build_p1_messages, decide
 from .plan_once import run_plan_once, execute_node, parse_response, tool_call
@@ -32,19 +32,24 @@ def verify_m(state):
     repair_format = ('planned_response' if original_kind is PlannedResponse
                      else 'direct_response' if original_kind is DirectResponse
                      else 'plan_response')
-    builder = None
-    if work.verification_variant is not None:  # M follow-up B1/B2; B1 keeps the existing prompt.
-        from .verification_variants import repair_builder
+    contract = original_kind
+    builder = allowed_switch = None
+    if work.verification_variant is not None:  # M follow-up B1/B2/B3; B1 keeps the existing prompt.
+        from .verification_variants import b3_contract, repair_builder
         builder = repair_builder(work.verification_variant)
+        b3 = b3_contract(original_kind) if work.verification_variant == 'B3' else None
+        if b3 is not None:  # Same union for prompt contract, grammar and the kind check below.
+            contract, repair_format = b3
+            allowed_switch = InsufficientResponse
     raw = request_repair(session, checked[1], target=work.response.model_dump(),
-        response_schema=original_kind.model_json_schema(), llm_needed=1, tools_needed=2,
+        response_schema=contract.model_json_schema(), llm_needed=1, tools_needed=2,
         response_format=repair_format, prompt_builder=builder)
     if raw is None:
         return state
     work.response = parse_response(session, raw)
     if work.response is None:
         return state
-    if type(work.response) is not original_kind:
+    if type(work.response) is not original_kind and type(work.response) is not allowed_switch:
         session.fail('repair_execution_kind_changed')
         return state
     execute_node(state)

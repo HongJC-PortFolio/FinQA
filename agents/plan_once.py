@@ -84,7 +84,7 @@ class PlanWork:
     candidate: AgentResult | None = None
     # Prompt-variant experiment only: log the pre-verification candidate. Off by default.
     record_initial: bool = False
-    # M follow-up experiment only (agents/verification_variants.py: B1/B2). None = existing M.
+    # M follow-up experiment only (agents/verification_variants.py: B1/B2/B3). None = existing M.
     verification_variant: str | None = None
 
 
@@ -162,7 +162,7 @@ def run_plan_once(question, engine, *, verification_node=None, experiment=True, 
     if verification_variant is not None:
         from .verification_variants import VERIFICATION_VARIANTS, CHECK_OPTIONS
         if verification_variant not in VERIFICATION_VARIANTS or verification_node is None:
-            raise ValueError('verification_variant requires M verification and one of B1/B2')
+            raise ValueError('verification_variant requires M verification and one of B1/B2/B3')
     session = prepare(question, engine, messages, clock, callbacks, experiment)
     if verification_variant is not None:
         # Host-owned option: never part of the LLM-visible messages or tool arguments.

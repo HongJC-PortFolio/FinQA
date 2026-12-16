@@ -34,7 +34,13 @@ SCHEMA_NAMES = (
     'direct_response',
     'plan_args',
     'check_args',
+    # M follow-up B3 repair only (agents/verification_variants.py): the original response kind or
+    # insufficient_evidence. Existing grammars above are unchanged.
+    'planned_or_insufficient_response',
+    'direct_or_insufficient_response',
 )
+# The grammars used by every condition before B3; analysis compares these across stores.
+BASE_SCHEMA_NAMES = SCHEMA_NAMES[:7]
 
 CONSTRAINED_SCHEMA_VERSION = 'v1-strict-schema'
 
@@ -393,6 +399,18 @@ def build_generation_schema(name: str) -> dict:
         },
         'planned_response': defs['PlannedResponse'],
         'direct_response': defs['DirectResponse'],
+        'planned_or_insufficient_response': {
+            'anyOf': [
+                {'$ref': '#/$defs/PlannedResponse'},
+                {'$ref': '#/$defs/InsufficientResponse'},
+            ]
+        },
+        'direct_or_insufficient_response': {
+            'anyOf': [
+                {'$ref': '#/$defs/DirectResponse'},
+                {'$ref': '#/$defs/InsufficientResponse'},
+            ]
+        },
         'plan_args': defs['PlanArgs'],
         'check_args': defs['CheckArgs'],
     }

@@ -139,3 +139,60 @@ shard가 여러 개이면 분석용 작업 폴더에서 기존 `merge`로 합칩
 - 달라도 재사용하는 항목: commit, source hash, 라이브러리 버전, GPU·드라이버. 차이는 `soft_differences`에 기록합니다.
 
 측정하지 못한 값은 0으로 채우지 않습니다. 평균에서 제외하고 측정된 건수(`measured_*`)를 함께 보고합니다.
+
+## B3 — Repair에서 `insufficient_evidence` 전환 허용
+
+기준선은 B1입니다. B1과 다른 점은 아래 두 가지뿐입니다.
+
+1. **Repair 응답 계약**
+   - 최초 응답이 `plan`이면 Repair는 `plan` 또는 `insufficient_evidence`, `direct`이면 `direct` 또는 `insufficient_evidence`만 낼 수 있습니다.
+   - `plan`↔`direct` 전환, Tool 호출 응답, 새 응답 종류는 허용하지 않습니다.
+   - 같은 조합을 세 곳에 똑같이 씁니다.
+
+| 위치 | 구현 |
+|---|---|
+| 프롬프트 계약 | `agents/verification_variants.py`의 `PlannedOrInsufficientResponse`, `DirectOrInsufficientResponse`(기존 모델의 discriminated union) |
+| XGrammar 문법 | `agents/constrained_decoding.py`의 `planned_or_insufficient_response`, `direct_or_insufficient_response`(기존 `PlannedResponse`/`DirectResponse`/`InsufficientResponse` 정의를 그대로 `anyOf`로 묶음) |
+| Python 검사 | `verify_m`: 기존 `PlanResponse` 파싱 후, 원래 종류이거나 B3에서 허용한 `InsufficientResponse`가 아니면 기존과 같이 `repair_execution_kind_changed`로 실패 |
+
+2. **Repair 프롬프트**
+   - B1의 기존 `_repair_prompt`를 그대로 쓰고, 기존 `REQUIRED RESPONSE FORMAT`의 guidance 칸에만 두 가지를 넣습니다.
+     - 근거 재검토 안내(`B3_RECHECK`): 계산 오류, 지원하지 않는 연산, 계획 작성의 어려움은 그 자체로 근거 부족이 아니라는 내용
+     - 두 응답 형태 안내(`B3_SHAPES`)
+   - 질문, 근거, 정보 부족 문항에 관한 정보는 다시 넣지 않습니다.
+
+**`insufficient_evidence`로 전환한 뒤의 처리** (기존 `InsufficientResponse` 경로)
+- `execute_node`가 `execution=None`으로 초기화하므로 `execute_plan`을 다시 호출하지 않습니다.
+- 최초 계획의 실행 결과는 새 응답에 연결되지 않습니다. 재검증 `check_inputs`는 `plan=None`, `direct_operand=None`으로 호출합니다.
+- 재검증 결과는 기존 정책대로 `nonanswer_unverifiable`(partial)이며, passed로 강제하지 않고 추가 Repair도 없습니다.
+- `close_repair`가 비용을 기록합니다.
+- 최초 계획과 실행 기록은 history에 그대로 남습니다. 남는 것은 `plan` 이벤트(repair=0), `initial_result`, 최초 `execute_plan` 도구 이벤트입니다.
+
+**바뀌지 않는 것**
+- 최초 계획 입력, 검증기, Repair 발생 조건, 횟수·예산, 재검증·실패 정책은 B1과 같습니다.
+- B1/B2의 검증 정의는 키와 값이 이전과 같아 기존 저장 결과를 그대로 재사용합니다.
+
+**문법 추가의 영향**
+- 엔진은 모든 문법을 미리 컴파일하므로, 이 커밋 이후의 모든 엔진 메타데이터 `schemas`에 새 문법 2개가 추가됩니다.
+- 기존 7개 문법은 바뀌지 않았습니다(`BASE_SCHEMA_NAMES`).
+- 분석의 호환성 검사는 기존 7개만 hard check로 비교하고, 전체 목록은 `soft_differences`의 `constrained_schemas`로 기록합니다.
+
+**실행과 분석**
+- `notebooks/17_Verification_B3_Runner.ipynb`: 신규 80회. 15번과 같은 루트의 `A0_B3`/`A1_B3` 폴더에 저장합니다.
+- `notebooks/18_Verification_B3_Analysis.ipynb`: P1, B0, B1, B2, B3를 비교합니다. 출력 위치는 `analysis/b3_v1`입니다.
+
+**분석 지표 추가**
+- `repair_change`
+  - 응답 종류가 바뀌면 `plan_to_insufficient_evidence` / `direct_to_insufficient_evidence`로 따로 집계합니다. 계획 변경이나 파싱 실패로 세지 않습니다.
+  - B0~B2에서는 문법이 종류 변경을 막으므로 해당 건수가 0이고, 기존 집계는 그대로입니다.
+- `verification_repair`에 추가된 열
+
+| 열 | 내용 |
+|---|---|
+| `repair_plan_to_insufficient` | `plan`에서 근거 부족으로 전환한 건수 |
+| `repair_direct_to_insufficient` | `direct`에서 근거 부족으로 전환한 건수 |
+| `repair_to_insufficient_dev` | 일반 문항에서의 전환(오거절 가능성) |
+| `repair_to_insufficient_dev_unans` | 정보 부족 문항에서의 전환(의도한 정상 거부) |
+| `repair_to_insufficient_correct` | 전환 후 공식 채점에서 정답인 건수 |
+| `repair_to_insufficient_revalidation` | 전환 후 재검증 상태 |
+| `initial_correct_preserved_rate` | 최초 정답이 최종까지 유지된 비율 = C→C / (C→C + C→W) |

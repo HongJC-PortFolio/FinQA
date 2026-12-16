@@ -1,4 +1,4 @@
-"""M verifier/repair follow-up (A0/A1 x B1/B2): synthetic data, fake engine, CPU only."""
+"""M verifier/repair follow-up (A0/A1 x B1/B2/B3): synthetic data, fake engine, CPU only."""
 
 import copy
 import json
@@ -189,7 +189,7 @@ class AgentPolicyTests(unittest.TestCase):
 
     def test_variant_guards(self):
         with self.assertRaises(ValueError):
-            invoke(b('B3'), [direct_json(100, '$ million')])
+            invoke(b('B4'), [direct_json(100, '$ million')])
         from agents.plan_once import run_plan_once
         with self.assertRaises(ValueError):
             invoke(lambda *a, **k: run_plan_once(*a, verification_variant='B1', **k), [direct_json(100, '$ million')])
@@ -323,6 +323,201 @@ class RepairPromptTests(unittest.TestCase):
             self.assertNotIn(forbidden, dumps(vv.REPAIR_GUIDANCE) + vv.INTRO + dumps(vv.RECONSTRUCT))
 
 
+INSUFFICIENT = '{"kind":"insufficient_evidence"}'
+BAD_PLAN = planned(plan(step('s1', 'percent', d(120), d(100))), 'million')
+
+
+class FormatEngine(FakeEngine):
+    """Fake constrained engine that records the response_format of every call."""
+    constrained_decoding = True
+    constrained_repair = True
+
+    def __init__(self, outputs, clock):
+        super().__init__(outputs, clock)
+        self.formats = []
+
+    def generate(self, messages, *, response_format=None):
+        self.formats.append(response_format)
+        return super().generate(messages)
+
+
+def invoke_formats(function, outputs, **kwargs):
+    clock = Clock()
+    engine = FormatEngine(outputs, clock)
+    result = function(money_question(), engine, experiment=True, memory_monitor=GpuMemoryMonitor(cuda=NoCuda()),
+                      clock=clock, **kwargs)
+    return result, engine
+
+
+class InsufficientTransitionTests(unittest.TestCase):
+    """B3: the one repair may switch plan/direct -> insufficient_evidence, nothing else."""
+
+    def tools(self, run):
+        return [e['tool'] for e in run.history if e['event'] == 'tool']
+
+    def test_contract_grammar_and_python_agree(self):
+        from agents.actions import InsufficientResponse, PlanResponse
+        from agents.constrained_decoding import BASE_SCHEMA_NAMES, SCHEMA_NAMES, build_generation_schema
+        from agents.output_parser import validate_schema, ParseResult
+        payloads = {'plan': json.loads(planned(plan(*SUBTRACT), '$ million')), 'direct': json.loads(direct_json(1, '$')),
+                    'insufficient_evidence': json.loads(INSUFFICIENT)}
+        self.assertEqual(SCHEMA_NAMES[:len(BASE_SCHEMA_NAMES)], BASE_SCHEMA_NAMES)
+        for original, allowed in ((PlannedResponse, {'plan', 'insufficient_evidence'}),
+                                  (DirectResponse, {'direct', 'insufficient_evidence'})):
+            model, name = vv.b3_contract(original)
+            # Grammar = anyOf over the same existing response definitions as plan_response.
+            grammar = build_generation_schema(name)
+            refs = [r['$ref'].rsplit('/', 1)[1] for r in grammar['anyOf']]
+            self.assertEqual(refs, [original.__name__, InsufficientResponse.__name__])
+            base_defs = build_generation_schema('plan_response')['$defs']
+            for ref, definition in grammar['$defs'].items():
+                self.assertEqual(definition, base_defs[ref])
+            for kind, payload in payloads.items():
+                accepted = not validate_schema(ParseResult('', data=payload), model).error_code
+                self.assertEqual(accepted, kind in allowed, (name, kind))
+                # Python kind check: parse with the existing PlanResponse, then type gate in verify_m.
+                parsed = validate_schema(ParseResult('', data=payload), PlanResponse).value.root
+                self.assertEqual(type(parsed) in (original, InsufficientResponse), kind in allowed)
+            # Prompt contract = the model's schema with annotations removed.
+            self.assertEqual(_repair_schema(model.model_json_schema())['discriminator']['propertyName'], 'kind')
+        self.assertIsNone(vv.b3_contract(type(None)))
+
+    def test_repair_formats_b1_b2_unchanged_b3_union(self):
+        for variant, expected in (('B1', 'direct_response'), ('B2', 'direct_response'),
+                                  ('B3', 'direct_or_insufficient_response')):
+            _, engine = invoke_formats(b(variant), [direct_json(999, '$ million'), direct_json(100, '$ million')])
+            self.assertEqual(engine.formats, ['plan_response', expected])
+        for variant, expected in (('B1', 'planned_response'), ('B3', 'planned_or_insufficient_response')):
+            _, engine = invoke_formats(b(variant), [BAD_PLAN, planned(plan(*SUBTRACT), '$ million')])
+            self.assertEqual(engine.formats, ['plan_response', expected])
+        _, engine = invoke_formats(run_m, [direct_json(999, '$ million'), direct_json(100, '$ million')])
+        self.assertEqual(engine.formats, ['plan_response', 'direct_response'])  # Default M unchanged.
+
+    def test_plan_and_direct_to_insufficient(self):
+        for initial in (BAD_PLAN, direct_json(999, '$ million')):
+            with self.subTest(initial=initial[:20]):
+                run, engine = invoke(b('B3'), [initial, INSUFFICIENT, direct_json(100, '$ million')])
+                self.assertEqual(len(engine.inputs), 2)
+                self.assertEqual((run.result.status, run.result.answer), ('insufficient_evidence', None))
+                self.assertEqual(run.termination_reason, 'plan_once_insufficient_evidence')
+                self.assertEqual((run.metrics.llm_calls, run.metrics.repair_count), (2, 1))
+                tools = self.tools(run)
+                # No new execute_plan for the switched response; one re-check; no new retrieval.
+                self.assertEqual(tools.count('execute_plan'), int(initial is BAD_PLAN))
+                self.assertEqual(tools.count('check_inputs'), 2)
+                self.assertEqual(tools[:2], ['search_evidence', 'read_evidence'])
+                self.assertNotIn('search_evidence', tools[2:])
+                self.assertNotIn('read_evidence', tools[2:])
+                checks = [e for e in run.history if e['event'] == 'automatic_validation']
+                self.assertEqual([c['status'] for c in checks], ['failed', 'partial'])
+                self.assertEqual([i['code'] for i in checks[1]['report']['issues']], ['nonanswer_unverifiable'])
+                recheck = [e for e in run.history if e['event'] == 'tool' and e['tool'] == 'check_inputs'][1]
+                self.assertIsNone(recheck['arguments']['plan'])  # Old execution never linked to the new response.
+                self.assertIsNone(recheck['arguments']['direct_operand'])
+                plans = [e for e in run.history if e['event'] == 'plan']
+                self.assertEqual([p['response']['kind'] for p in plans],
+                                 [json.loads(initial)['kind'], 'insufficient_evidence'])
+                initial_event = next(e for e in run.history if e['event'] == 'initial_result')
+                self.assertEqual(initial_event['response_kind'], json.loads(initial)['kind'])
+                self.assertTrue(any(e['event'] == 'repair_cost' for e in run.history))
+                self.assertTrue(run.callback_counts['matches_engine_and_tools'])
+                facts = va.facts(run.to_dict())
+                self.assertEqual(facts['repair_change'], f"{json.loads(initial)['kind']}_to_insufficient_evidence")
+                self.assertEqual((facts['revalidation'], facts['repair_answer_generated']), ('partial', True))
+                # The same switch is still rejected by B1 (existing kind rule).
+                b1, _ = invoke(b('B1'), [initial, INSUFFICIENT])
+                self.assertEqual(b1.termination_reason, 'repair_execution_kind_changed')
+
+    def test_same_kind_repairs_keep_existing_flow(self):
+        for variant in ('B1', 'B3'):
+            run, _ = invoke(b(variant), [BAD_PLAN, planned(plan(*SUBTRACT), '$ million')])
+            self.assertEqual((run.result.answer, run.result.unit, run.termination_reason), (20, '$ million',
+                                                                                         'plan_once_answered'))
+            self.assertEqual(self.tools(run).count('execute_plan'), 2)
+            run, _ = invoke(b(variant), [direct_json(999, '$ million'), direct_json(100, '$ million')])
+            self.assertEqual((run.result.answer, run.termination_reason), (100, 'plan_once_answered'))
+
+    def test_plan_direct_switches_and_bad_output_rejected(self):
+        for script, reason in (([BAD_PLAN, direct_json(100, '$ million')], 'repair_execution_kind_changed'),
+                               ([direct_json(999, '$ million'), planned(plan(*SUBTRACT), '$ million')],
+                                'repair_execution_kind_changed'),
+                               ([BAD_PLAN, '{"kind":'], 'json_parse_failure'),
+                               ([BAD_PLAN, '{"kind":"insufficient_evidence","unit":"$"}'], 'schema_validation_failure'),
+                               ([direct_json(999, '$ million'), direct_json(998, '$ million')],
+                                'repair_validation_failed')):
+            run, engine = invoke(b('B3'), script + [INSUFFICIENT])
+            self.assertEqual((run.result.status, run.termination_reason), ('failed', reason))
+            self.assertEqual(len(engine.inputs), 2)
+
+    def test_initial_insufficient_and_partial_never_repair(self):
+        for script in ([INSUFFICIENT], [planned(plan(*SUBTRACT), 'million')]):
+            run, engine = invoke(b('B3'), script + [INSUFFICIENT])
+            self.assertEqual((len(engine.inputs), run.metrics.repair_count), (1, 0))
+
+    def test_b3_prompt_is_b1_prompt_plus_guidance(self):
+        session = type('S', (), {'provided': {'table_20'}})()
+        report = dict(issues=copy.deepcopy(ERRORS))
+        for target, original in ((dict(kind='plan', plan=dict(steps=[]), unit='$'), PlannedResponse),
+                                 (dict(kind='direct', operand=d(999), unit='$'), DirectResponse)):
+            schema = vv.b3_contract(original)[0].model_json_schema()
+            text = vv.b3_repair_prompt(session, report, target, schema)
+            self.assertEqual(text, _repair_prompt(session, report, target, schema, vv.b3_guidance(target)))
+            self.assertEqual(text.count(vv.B3_RECHECK), 1)
+            self.assertIn('Contract (annotations removed; constraints retained):\n' + dumps(_repair_schema(schema)), text)
+            self.assertIn('Do not return a "' + ('direct' if original is PlannedResponse else 'plan') + '" response.', text)
+        self.assertEqual(report['issues'], ERRORS)
+        script = [BAD_PLAN, INSUFFICIENT]
+        b1, e1 = invoke(b('B1'), script)
+        b3, e3 = invoke(b('B3'), script)
+        self.assertEqual(e1.inputs[0], e3.inputs[0])
+        self.assertEqual(e1.inputs[1][:-1], e3.inputs[1][:-1])  # Same history; only the repair message differs.
+        b1_text, b3_text = e1.inputs[1][-1]['content'], e3.inputs[1][-1]['content']
+        self.assertIn('FAILURES AND AFFECTED FIELDS', b3_text)
+        self.assertNotIn(money_question().question, b3_text)
+        self.assertEqual(b1_text.split('REQUIRED RESPONSE FORMAT')[0], b3_text.split('REQUIRED RESPONSE FORMAT')[0])
+        for forbidden in ('D0', 'dev_unans', 'unanswerable', 'gold', 'qid'):
+            self.assertNotIn(forbidden, vv.B3_RECHECK + dumps(vv.B3_SHAPES))
+
+    def test_b1_b3_initial_stage_identical(self):
+        for script in ([BAD_PLAN, INSUFFICIENT], [direct_json(999, '$ million'), INSUFFICIENT],
+                       [planned(plan(*SUBTRACT), 'million')]):
+            for prompt in ('A0', 'A1'):
+                (r1, e1), (r3, e3) = invoke(b('B1', prompt), script), invoke(b('B3', prompt), script)
+                self.assertEqual(e1.inputs[0], e3.inputs[0])
+                cut = lambda run: next((i for i, e in enumerate(run.history) if e['event'] == 'repair_llm'),
+                                       len(run.history))
+                self.assertEqual(r1.history[:cut(r1)], r3.history[:cut(r3)])
+
+    def test_definitions_b1_b2_keys_unchanged(self):
+        base_keys = {'variant', 'check_options', 'repair_prompt', 'parser_fix', 'parser_fix_applied',
+                     'repair_guidance_sha256', 'repair_sample_sha256'}
+        for variant in ('B1', 'B2'):
+            self.assertEqual(set(vv.verification_definition(variant)), base_keys)
+        b3 = vv.verification_definition('B3')
+        self.assertEqual(set(b3) - base_keys, {'repair_transitions', 'repair_grammar_sha256', 'repair_contract_sha256'})
+        self.assertEqual(b3['repair_prompt'], 'existing_plus_insufficient')
+        self.assertEqual(set(b3['repair_grammar_sha256']),
+                         {'planned_or_insufficient_response', 'direct_or_insufficient_response'})
+
+
+@unittest.skipUnless(__import__('importlib').util.find_spec('xgrammar') is not None, 'xgrammar not installed')
+class B3GrammarTests(unittest.TestCase):
+    def test_xgrammar_accepts_exactly_the_b3_transitions(self):
+        import xgrammar as xgr
+        from agents.constrained_decoding import schema_json
+        vocab = [chr(i) for i in range(128)] + ['<eos>']
+        compiler = xgr.GrammarCompiler(xgr.TokenizerInfo(vocab, vocab_type=xgr.VocabType.RAW, stop_token_ids=[128]))
+        payloads = {'plan': planned(plan(*SUBTRACT), '$ million').replace(' ', ''),
+                    'direct': direct_json(1, '$').replace(' ', ''), 'insufficient_evidence': INSUFFICIENT}
+        for name, allowed in (('planned_or_insufficient_response', {'plan', 'insufficient_evidence'}),
+                              ('direct_or_insufficient_response', {'direct', 'insufficient_evidence'})):
+            compiled = compiler.compile_json_schema(schema_json(name), any_whitespace=True, strict_mode=True)
+            for kind, text in payloads.items():
+                matcher = xgr.GrammarMatcher(compiled)
+                accepted = matcher.accept_string(text) and (matcher.is_terminated() or matcher.accept_token(128))
+                self.assertEqual(accepted, kind in allowed, (name, kind))
+
+
 class RepairChangeTests(unittest.TestCase):
     def history(self, initial, repaired):
         events = [dict(event='plan', response=initial, repair=0)]
@@ -340,6 +535,8 @@ class RepairChangeTests(unittest.TestCase):
         self.assertEqual(va.repair_change(self.history(base, dict(base, plan=dict(steps=[])))),
                          'plan_or_operand_changed')
         self.assertEqual(va.repair_change(self.history(base, None)), 'no_valid_repair_response')
+        self.assertEqual(va.repair_change(self.history(base, dict(kind='insufficient_evidence'))),
+                         'plan_to_insufficient_evidence')
 
 
 class StoreAndAnalysisTests(unittest.TestCase):
@@ -359,7 +556,7 @@ class StoreAndAnalysisTests(unittest.TestCase):
 
     def test_stores_settings_definitions_and_single_engine_load(self):
         reports, engine = self.run_new()
-        self.assertEqual((engine.loads, len(reports), sum(r['executed'] for r in reports)), (1, 8, 28))
+        self.assertEqual((engine.loads, len(reports), sum(r['executed'] for r in reports)), (1, 12, 42))
         for label, (condition, prompt, verification) in ve.LABELS.items():
             for split in ve.SPLITS:
                 manifest, _, records = read_store(self.new_root / label / split / 'shard-one')
@@ -402,7 +599,7 @@ class StoreAndAnalysisTests(unittest.TestCase):
         prompt_only = pe.store_config(self.repo, self.new_root / 'x', 'A1', 'dev', revision='r')
         self.assertNotIn('verification_variant', RunnerConfig.model_validate(prompt_only).common())
         for bad in (dict(config, prompt_variant=None), dict(config, conditions=['P1']),
-                    dict(config, verification_variant='B0'), dict(config, verification_variant='B3')):
+                    dict(config, verification_variant='B0'), dict(config, verification_variant='B4')):
             with self.assertRaises(ValueError):
                 RunnerConfig.model_validate(bad)
 
@@ -417,13 +614,13 @@ class StoreAndAnalysisTests(unittest.TestCase):
         tables = va.analyze(self.repo, self.root, self.new_root, self.answers, out)
         final = {r['label']: r for r in tables['final_performance']}
         self.assertEqual(list(final), list(va.LABELS))
-        self.assertEqual([final[l]['reused'] for l in va.LABELS], [True] * 3 + [False] * 4)
+        self.assertEqual([final[l]['reused'] for l in va.LABELS], [True] * 3 + [False] * 6)
         self.assertAlmostEqual(final['P1']['final_accuracy'], 6 / 7)
         self.assertAlmostEqual(final['A0_B0']['final_accuracy'], final['A0_B1']['final_accuracy'])
         self.assertIsNone(final['P1']['mean_peak_vram'])
-        self.assertEqual(len(tables['vs_p1']), 6)
+        self.assertEqual(len(tables['vs_p1']), 8)
         self.assertEqual([r['comparison'] for r in tables['pairwise']],
-                         ['B0->B1', 'B0->B1', 'B1->B2', 'B1->B2', 'A0->A1', 'A0->A1', 'A0->A1'])
+                         ['B0->B1', 'B0->B1', 'B1->B2', 'B1->B2', 'B1->B3', 'B1->B3', 'A0->A1', 'A0->A1', 'A0->A1', 'A0->A1'])
         vs = {r['other']: r for r in tables['vs_p1']}['A0_B2']
         self.assertEqual(vs['compared_questions'], 7)
         self.assertIsNotNone(vs['reduction_rate_input_tokens'])
@@ -434,7 +631,7 @@ class StoreAndAnalysisTests(unittest.TestCase):
             'repair_plan_or_operand_changed', 'repair_no_valid_response')), 3)
         summary = [r for r in tables['initial_identity'] if r['qid'] == 'ALL']
         for row in summary:
-            if row['comparison'] == 'B1 vs B2':
+            if row['comparison'] in ('B1 vs B2', 'B1 vs B3'):
                 self.assertEqual(row['raw_response_equal'], row['compared'])
                 self.assertEqual(row['initial_validation_equal'], row['compared'])
         self.assertTrue(all(r['compatible'] for r in tables['compatibility']))
@@ -445,6 +642,37 @@ class StoreAndAnalysisTests(unittest.TestCase):
             self.assertTrue((out / f'{name}.csv').exists(), name)
         # Earlier results were only read.
         self.assertEqual(len(list((self.root / 'A0' / 'dev').iterdir())), 1)
+
+    def test_analysis_counts_insufficient_switches(self):
+        class SwitchingEngine(tpe.ScriptedEngine):
+            def reply(self, messages, response_format):
+                if response_format == 'planned_or_insufficient_response':  # B3 repair of the calcfail plan.
+                    return '{"kind":"insufficient_evidence"}'
+                return super().reply(messages, response_format)
+        with patch.object(pe, 'RUNTIME_SHARD', 'shard-one'):
+            pe.run_all(self.repo, self.root, labels=('P1',), splits=tuple(pe.SPLITS), revision='test-revision',
+                       engine_factory=pe.SharedEngine(lambda **kw: tpe.ScriptedEngine()), runtime=Runtime(),
+                       provenance_factory=tpe.provenance)
+        self.run_new(labels=('A0_B1', 'A0_B3'), engine=ve.SharedEngine(lambda **kw: SwitchingEngine()))
+        tables = va.analyze(self.repo, self.root, self.new_root, self.answers, Path(self.temp.name) / 'b3',
+                            labels=('P1', 'A0_B1', 'A0_B3'))
+        repair = {r['label']: r for r in tables['verification_repair']}
+        self.assertEqual((repair['A0_B1']['repair_plan_to_insufficient'], repair['A0_B1']['repair_to_insufficient_dev']),
+                         (0, 0))
+        b3 = repair['A0_B3']
+        # Q3 (dev, answerable) switched: counted as a possible new false refusal, not as a plan change.
+        self.assertEqual((b3['repair_plan_to_insufficient'], b3['repair_direct_to_insufficient'],
+                          b3['repair_to_insufficient_dev'], b3['repair_to_insufficient_dev_unans'],
+                          b3['repair_to_insufficient_correct']), (1, 0, 1, 0, 0))
+        self.assertEqual(b3['repair_to_insufficient_revalidation'], {'partial': 1})
+        self.assertEqual(b3['repair_plan_or_operand_changed'], repair['A0_B1']['repair_plan_or_operand_changed'] - 1)
+        row = next(r for r in tables['per_question'] if r['label'] == 'A0_B3' and r['qid'] == 'Q3')
+        self.assertEqual((row['initial_kind'], row['repair_kind'], row['final_status']),
+                         ('plan', 'insufficient_evidence', 'insufficient_evidence'))
+        self.assertEqual([r['comparison'] for r in tables['pairwise']], ['B1->B3'])
+        identity = next(r for r in tables['initial_identity'] if r['qid'] == 'ALL' and r['comparison'] == 'B1 vs B3')
+        self.assertEqual(identity['raw_response_equal'], identity['compared'])
+        self.assertTrue(all(r['compatible'] for r in tables['compatibility']))
 
     def test_compatibility_rejects_hard_differences(self):
         self.run_new(labels=('A0_B1',), splits=('dev',))
@@ -465,6 +693,10 @@ class StoreAndAnalysisTests(unittest.TestCase):
         soft_change = copy.deepcopy(manifest)
         soft_change['common']['engine']['constrained_decoding_info']['compile_seconds'] = 9.9
         soft_change['common']['software']['packages'] = {'fake': '2'}
+        soft_change['common']['engine']['constrained_decoding_info']['schemas'] = ['action', 'extra_grammar']
+        with self.assertRaisesRegex(ValueError, 'not comparable'):  # A missing base grammar is a hard difference.
+            va.check_compatibility({**manifests, ('A0_B0', 'dev'): soft_change})
+        soft_change['common']['engine']['constrained_decoding_info'].pop('schemas')
         rows = va.check_compatibility({**manifests, ('A0_B0', 'dev'): soft_change})
         self.assertEqual({r['label']: r['soft_differences'] for r in rows}['A0_B0'], ['packages'])
 
@@ -472,8 +704,8 @@ class StoreAndAnalysisTests(unittest.TestCase):
 class NotebookTests(unittest.TestCase):
     def test_verification_notebooks_compile_without_outputs(self):
         root = Path(__file__).resolve().parents[1]
-        files = sorted((root / 'notebooks').glob('1[56]_Verification_*.ipynb'))
-        self.assertEqual(len(files), 2)
+        files = sorted((root / 'notebooks').glob('1[5678]_Verification_*.ipynb'))
+        self.assertEqual(len(files), 4)
         for file in files:
             nb = json.loads(file.read_text(encoding='utf-8'))
             for cell in nb['cells']:
