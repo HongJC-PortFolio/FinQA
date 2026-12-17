@@ -1,0 +1,15 @@
+basis,first,second,paired,C->C,C->W,W->C,W->W,mcnemar_exact_p
+accepted_answer_correct,R0,DIAG_F1,10,6,1,1,2,1.0
+insufficient_switch,R0,DIAG_F1,10,0,0,1,9,1.0
+accepted_answer_correct,R0,DIAG_F2,10,3,4,1,2,0.375
+insufficient_switch,R0,DIAG_F2,10,0,0,6,4,0.03125
+accepted_answer_correct,R0,DIAG_F3,10,4,3,0,3,0.25
+insufficient_switch,R0,DIAG_F3,10,0,0,4,6,0.125
+accepted_answer_correct,R1,DIAG_F1,10,1,0,6,3,0.03125
+insufficient_switch,R1,DIAG_F1,10,1,8,0,1,0.007812
+accepted_answer_correct,R1,DIAG_F2,10,1,0,3,6,0.25
+insufficient_switch,R1,DIAG_F2,10,6,3,0,1,0.25
+accepted_answer_correct,R1,DIAG_F3,10,1,0,3,6,0.25
+insufficient_switch,R1,DIAG_F3,10,4,5,0,1,0.0625
+accepted_answer_correct,R1,R2,10,1,0,0,9,
+insufficient_switch,R1,R2,10,9,0,0,1,

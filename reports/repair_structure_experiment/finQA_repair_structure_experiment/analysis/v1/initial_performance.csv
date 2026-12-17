@@ -1,0 +1,5 @@
+label,prompt_variant,verification_variant,n,completed,initial_accuracy,initial_dev_accuracy,initial_dev_unans_accuracy,initial_false_refusal_rate,no_initial_candidate,json_parse_failures,schema_failures,calc_attempted,calc_success,calc_success_rate
+A1_B3,A1,B3,40,40,0.4,0.3333333333333333,0.6,0.1,1,1,0,28,24,0.8571428571428571
+A1_B4,A1,B4,40,40,0.4,0.3333333333333333,0.6,0.1,1,1,0,28,24,0.8571428571428571
+A1_B5,A1,B5,40,40,0.4,0.3333333333333333,0.6,0.1,1,1,0,28,24,0.8571428571428571
+A1_B6,A1,B6,40,40,0.4,0.3333333333333333,0.6,0.1,1,1,0,28,24,0.8571428571428571

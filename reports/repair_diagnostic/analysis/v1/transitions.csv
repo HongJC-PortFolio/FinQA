@@ -1,0 +1,9 @@
+basis,first,second,paired_items,C->C,C->W,W->C,W->W,net,mcnemar_exact_p
+candidate_answer_correct,C0,R0,60,5,9,17,29,8,0.168638
+candidate_answer_correct,R0,R1,60,14,8,14,24,6,0.286279
+candidate_answer_correct,R1,R2,60,24,4,3,29,-1,1.0
+candidate_answer_correct,C0,R2,60,6,8,21,25,13,0.02412
+accepted_answer_correct,C0,R0,60,5,9,17,29,8,0.168638
+accepted_answer_correct,R0,R1,60,14,8,13,25,5,0.38331
+accepted_answer_correct,R1,R2,60,22,5,4,29,-1,1.0
+accepted_answer_correct,C0,R2,60,6,8,20,26,12,0.035698

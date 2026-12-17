@@ -1,0 +1,16 @@
+condition,layout,n,candidate_answer_correct,candidate_answer_correct_rate,accepted_answer_correct,accepted_answer_correct_rate,injected_error_fixed=yes,injected_error_fixed=no,injected_error_fixed=unverifiable
+C0,columns,28,13,0.4643,13,0.4643,0,0,0
+C0,rows,21,4,0.1905,4,0.1905,0,0,0
+C0,text,21,1,0.0476,1,0.0476,0,0,0
+CTRL,columns,4,4,1.0,4,1.0,0,0,0
+CTRL,rows,3,2,0.6667,2,0.6667,0,0,0
+CTRL,text,3,3,1.0,3,1.0,0,0,0
+R0,columns,24,11,0.4583,11,0.4583,13,11,0
+R0,rows,18,6,0.3333,6,0.3333,8,9,1
+R0,text,18,5,0.2778,5,0.2778,5,13,0
+R1,columns,24,15,0.625,15,0.625,16,8,0
+R1,rows,18,6,0.3333,6,0.3333,7,10,1
+R1,text,18,7,0.3889,6,0.3333,7,10,1
+R2,columns,24,13,0.5417,12,0.5,14,9,1
+R2,rows,18,6,0.3333,6,0.3333,8,9,1
+R2,text,18,8,0.4444,8,0.4444,8,10,0

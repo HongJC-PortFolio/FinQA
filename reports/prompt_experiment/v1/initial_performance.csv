@@ -1,0 +1,5 @@
+label,prompt_variant,n,completed,initial_accuracy,initial_dev_accuracy,initial_dev_unans_accuracy,initial_false_refusal_rate,initial_answered,initial_insufficient,initial_failed,no_initial_candidate,json_parse_failures,schema_failures,other_output_errors,system_or_model_errors,direct_lookups,insufficient_responses,calc_attempted,calc_success,calc_failed,calc_success_rate
+A0,A0,40,40,0.35,0.23333333333333334,0.7,0.1,26,10,4,0,0,0,0,0,2,10,28,24,4,0.8571428571428571
+A1,A1,40,40,0.4,0.3333333333333333,0.6,0.1,26,9,5,1,1,0,0,0,2,9,28,24,4,0.8571428571428571
+A2,A2,40,40,0.325,0.23333333333333334,0.6,0.1,24,9,7,0,0,0,0,0,3,9,28,21,7,0.75
+A3,A3,40,40,0.325,0.2,0.7,0.1,23,10,7,0,0,0,0,0,1,10,29,22,7,0.7586206896551724

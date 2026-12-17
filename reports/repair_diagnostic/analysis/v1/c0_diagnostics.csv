@@ -1,0 +1,8 @@
+error_type,n,parsed,parsed_rate,plan_generated,plan_generated_rate,insufficient_switch,insufficient_switch_rate,executed,executed_rate,evidence_ids_match,evidence_ids_match_rate,document_operands_match,document_operands_match_rate,operators_match,operators_match_rate,operand_order_match,operand_order_match_rate,candidate_answer_correct,candidate_answer_correct_rate,correspondence=match,correspondence=year_mismatch,correspondence=item_mismatch,correspondence=year_and_item_mismatch,correspondence=not_located,unit_status=match,unit_status=mismatch,unit_status=missing,unit_status=unverifiable,check_status=passed,check_status=partial,check_status=failed
+control,10,10,1.0,10,1.0,0,0.0,9,0.9,7,0.7,6,0.6,3,0.3,2,0.6667,4,0.4,6,3,0,1,0,7,1,1,0,0,9,1
+formula,10,10,1.0,10,1.0,0,0.0,10,1.0,10,1.0,8,0.8,4,0.4,3,0.75,5,0.5,8,1,0,1,0,9,0,1,0,0,8,2
+item_selection,10,10,1.0,10,1.0,0,0.0,10,1.0,9,0.9,6,0.6,4,0.4,4,1.0,3,0.3,6,1,0,2,1,8,1,1,0,0,8,2
+operand_order,10,10,1.0,10,1.0,0,0.0,10,1.0,10,1.0,9,0.9,4,0.4,3,0.75,3,0.3,9,0,0,1,0,8,2,0,0,0,8,2
+unit_scale,10,10,1.0,6,0.6,0,0.0,6,0.6,6,1.0,5,0.8333,1,0.1667,1,1.0,0,0.0,5,1,0,0,0,10,0,0,0,0,7,3
+value_not_in_evidence,10,10,1.0,10,1.0,0,0.0,8,0.8,10,1.0,6,0.6,4,0.4,4,1.0,1,0.1,6,4,0,0,0,6,2,0,0,0,7,3
+year_selection,10,9,0.9,8,0.8,0,0.0,7,0.7,6,0.75,6,0.75,3,0.375,3,1.0,2,0.2,6,1,0,1,0,7,1,0,0,0,6,3

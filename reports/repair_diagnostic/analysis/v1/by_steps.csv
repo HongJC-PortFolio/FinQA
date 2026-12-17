@@ -1,0 +1,11 @@
+condition,multi_step,n,candidate_answer_correct,candidate_answer_correct_rate,accepted_answer_correct,accepted_answer_correct_rate,injected_error_fixed=yes,injected_error_fixed=no,injected_error_fixed=unverifiable
+C0,False,35,15,0.4286,15,0.4286,0,0,0
+C0,True,35,3,0.0857,3,0.0857,0,0,0
+CTRL,False,5,5,1.0,5,1.0,0,0,0
+CTRL,True,5,4,0.8,4,0.8,0,0,0
+R0,False,30,14,0.4667,14,0.4667,15,14,1
+R0,True,30,8,0.2667,8,0.2667,11,19,0
+R1,False,30,16,0.5333,15,0.5,17,11,2
+R1,True,30,12,0.4,12,0.4,13,17,0
+R2,False,30,15,0.5,15,0.5,16,13,1
+R2,True,30,12,0.4,11,0.3667,14,15,1

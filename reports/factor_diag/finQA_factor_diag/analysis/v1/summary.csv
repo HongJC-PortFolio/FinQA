@@ -1,0 +1,7 @@
+condition,n,parsed,parsed_rate,executed,executed_rate,insufficient_switch,insufficient_switch_rate,repeated_initial,repeated_initial_rate,error_form_removed,error_form_removed_rate,form_removed_but_not_fixed,form_removed_but_not_fixed_rate,document_to_constant,document_to_constant_rate,manual_review,manual_review_rate,new_error_introduced,new_error_introduced_rate,candidate_answer_correct,candidate_answer_correct_rate,accepted_answer_correct,accepted_answer_correct_rate,correct_candidate_rejected,correct_candidate_rejected_rate,plan_executed,plan_executed_rate,value_mismatch_after,value_mismatch_after_rate,injected_error_fixed=yes,injected_error_fixed=no,injected_error_fixed=unverifiable,unit_status=match,unit_status=mismatch,unit_status=missing,unit_status=unverifiable,revalidation=passed,revalidation=partial,revalidation=failed
+DIAG_F1,10,10,1.0,9,0.9,1,0.1,0,0.0,9,0.9,0,0.0,0,0.0,0,0.0,2,0.2,7,0.7,7,0.7,0,0.0,9,0.9,0,0.0,9,1,0,9,0,0,0,1,9,0
+DIAG_F2,10,10,1.0,4,0.4,6,0.6,0,0.0,4,0.4,0,0.0,0,0.0,0,0.0,0,0.0,4,0.4,4,0.4,0,0.0,4,0.4,0,0.0,4,6,0,4,0,0,0,1,9,0
+DIAG_F3,10,10,1.0,6,0.6,4,0.4,0,0.0,6,0.6,0,0.0,0,0.0,0,0.0,2,0.2,4,0.4,4,0.4,0,0.0,6,0.6,0,0.0,6,4,0,6,0,0,0,0,9,1
+R0,10,10,1.0,10,1.0,0,0.0,0,0.0,10,1.0,0,0.0,0,0.0,0,0.0,3,0.3,7,0.7,7,0.7,0,0.0,10,1.0,0,0.0,10,0,0,10,0,0,0,0,9,1
+R1,10,10,1.0,1,0.1,9,0.9,0,0.0,1,0.1,0,0.0,0,0.0,0,0.0,0,0.0,1,0.1,1,0.1,0,0.0,1,0.1,0,0.0,1,9,0,1,0,0,0,0,10,0
+R2,10,10,1.0,1,0.1,9,0.9,0,0.0,1,0.1,0,0.0,0,0.0,0,0.0,0,0.0,1,0.1,1,0.1,0,0.0,1,0.1,0,0.0,1,9,0,1,0,0,0,0,10,0

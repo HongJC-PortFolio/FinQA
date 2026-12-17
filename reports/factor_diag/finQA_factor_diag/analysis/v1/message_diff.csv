@@ -1,0 +1,31 @@
+qid,condition,single_line_change,removed,added
+RD014,DIAG_F1,True,- Error type: value not in evidence - the value at this location does not occur in its cited evidence.,- Error type: value not in evidence - The selected operand value does not match its cited evidence. This mismatch alone does not establish that the question is unanswerable. Recheck the supplied evidence before deciding.
+RD016,DIAG_F1,True,- Error type: value not in evidence - the value at this location does not occur in its cited evidence.,- Error type: value not in evidence - The selected operand value does not match its cited evidence. This mismatch alone does not establish that the question is unanswerable. Recheck the supplied evidence before deciding.
+RD030,DIAG_F1,True,- Error type: value not in evidence - the value at this location does not occur in its cited evidence.,- Error type: value not in evidence - The selected operand value does not match its cited evidence. This mismatch alone does not establish that the question is unanswerable. Recheck the supplied evidence before deciding.
+RD036,DIAG_F1,True,- Error type: value not in evidence - the value at this location does not occur in its cited evidence.,- Error type: value not in evidence - The selected operand value does not match its cited evidence. This mismatch alone does not establish that the question is unanswerable. Recheck the supplied evidence before deciding.
+RD037,DIAG_F1,True,- Error type: value not in evidence - the value at this location does not occur in its cited evidence.,- Error type: value not in evidence - The selected operand value does not match its cited evidence. This mismatch alone does not establish that the question is unanswerable. Recheck the supplied evidence before deciding.
+RD046,DIAG_F1,True,- Error type: value not in evidence - the value at this location does not occur in its cited evidence.,- Error type: value not in evidence - The selected operand value does not match its cited evidence. This mismatch alone does not establish that the question is unanswerable. Recheck the supplied evidence before deciding.
+RD047,DIAG_F1,True,- Error type: value not in evidence - the value at this location does not occur in its cited evidence.,- Error type: value not in evidence - The selected operand value does not match its cited evidence. This mismatch alone does not establish that the question is unanswerable. Recheck the supplied evidence before deciding.
+RD054,DIAG_F1,True,- Error type: value not in evidence - the value at this location does not occur in its cited evidence.,- Error type: value not in evidence - The selected operand value does not match its cited evidence. This mismatch alone does not establish that the question is unanswerable. Recheck the supplied evidence before deciding.
+RD057,DIAG_F1,True,- Error type: value not in evidence - the value at this location does not occur in its cited evidence.,- Error type: value not in evidence - The selected operand value does not match its cited evidence. This mismatch alone does not establish that the question is unanswerable. Recheck the supplied evidence before deciding.
+RD068,DIAG_F1,True,- Error type: value not in evidence - the value at this location does not occur in its cited evidence.,- Error type: value not in evidence - The selected operand value does not match its cited evidence. This mismatch alone does not establish that the question is unanswerable. Recheck the supplied evidence before deciding.
+RD014,DIAG_F2,True,"- Location: step s1, operand 1","- Location: step s1, operand_index 0 (zero-based)"
+RD016,DIAG_F2,True,"- Location: step s1, operand 1","- Location: step s1, operand_index 0 (zero-based)"
+RD030,DIAG_F2,True,"- Location: step s1, operand 2","- Location: step s1, operand_index 1 (zero-based)"
+RD036,DIAG_F2,True,"- Location: step s1, operand 2","- Location: step s1, operand_index 1 (zero-based)"
+RD037,DIAG_F2,True,"- Location: step s1, operand 2","- Location: step s1, operand_index 1 (zero-based)"
+RD046,DIAG_F2,True,"- Location: step s1, operand 1","- Location: step s1, operand_index 0 (zero-based)"
+RD047,DIAG_F2,True,"- Location: step s1, operand 2","- Location: step s1, operand_index 1 (zero-based)"
+RD054,DIAG_F2,True,"- Location: step s1, operand 1","- Location: step s1, operand_index 0 (zero-based)"
+RD057,DIAG_F2,True,"- Location: step s2, operand 2","- Location: step s2, operand_index 1 (zero-based)"
+RD068,DIAG_F2,True,"- Location: step s1, operand 2","- Location: step s1, operand_index 1 (zero-based)"
+RD014,DIAG_F3,True,- Error type: value not in evidence - the value at this location does not occur in its cited evidence.,- Error type: value not in evidence.
+RD016,DIAG_F3,True,- Error type: value not in evidence - the value at this location does not occur in its cited evidence.,- Error type: value not in evidence.
+RD030,DIAG_F3,True,- Error type: value not in evidence - the value at this location does not occur in its cited evidence.,- Error type: value not in evidence.
+RD036,DIAG_F3,True,- Error type: value not in evidence - the value at this location does not occur in its cited evidence.,- Error type: value not in evidence.
+RD037,DIAG_F3,True,- Error type: value not in evidence - the value at this location does not occur in its cited evidence.,- Error type: value not in evidence.
+RD046,DIAG_F3,True,- Error type: value not in evidence - the value at this location does not occur in its cited evidence.,- Error type: value not in evidence.
+RD047,DIAG_F3,True,- Error type: value not in evidence - the value at this location does not occur in its cited evidence.,- Error type: value not in evidence.
+RD054,DIAG_F3,True,- Error type: value not in evidence - the value at this location does not occur in its cited evidence.,- Error type: value not in evidence.
+RD057,DIAG_F3,True,- Error type: value not in evidence - the value at this location does not occur in its cited evidence.,- Error type: value not in evidence.
+RD068,DIAG_F3,True,- Error type: value not in evidence - the value at this location does not occur in its cited evidence.,- Error type: value not in evidence.

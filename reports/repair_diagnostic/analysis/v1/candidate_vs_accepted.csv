@@ -1,0 +1,6 @@
+condition,n,candidate_correct_accepted_correct,candidate_correct_accepted_wrong,candidate_wrong_accepted_correct,candidate_wrong_accepted_wrong,revalidation_failed
+C0,70,18,0,0,52,0
+R0,60,22,0,0,38,5
+R1,60,27,1,0,32,4
+R2,60,26,1,0,33,6
+CTRL,10,9,0,0,1,0

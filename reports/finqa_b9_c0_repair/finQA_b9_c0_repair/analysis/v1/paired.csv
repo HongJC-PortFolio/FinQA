@@ -1,0 +1,13 @@
+qid,group,layout,template,B8_repair_kind,B9_repair_kind,B8_repeated_initial,B9_repeated_initial,B8_conversion_step,B9_conversion_step,B8_document_values_preserved,B9_document_values_preserved,B8_value_mismatch,B9_value_mismatch,B8_scale_issue_after_repair,B9_scale_issue_after_repair,B8_revalidation,B9_revalidation,B8_candidate_answer_correct,B9_candidate_answer_correct,B8_accepted_answer_correct,B9_accepted_answer_correct,accepted_transition
+RD004,new,text,change_conversion,plan,plan,False,False,True,True,True,True,False,False,False,False,partial,partial,False,False,False,False,W->W
+RD006,new,columns,sum_conversion,plan,plan,False,False,False,True,False,True,True,False,False,False,failed,partial,True,False,False,False,W->W
+RD008,new,columns,change_conversion,plan,plan,False,False,True,True,False,True,True,False,False,False,failed,partial,True,False,False,False,W->W
+RD013,new,columns,change_conversion,plan,plan,False,False,True,True,False,False,True,True,False,False,failed,failed,False,False,False,False,W->W
+RD014,new,text,change_conversion,plan,plan,False,False,True,True,True,True,False,False,False,False,partial,partial,True,True,True,True,C->C
+RD019,new,text,sum_conversion,plan,plan,False,False,False,True,True,True,False,False,True,False,failed,partial,False,True,False,True,W->C
+RD023,new,columns,sum_conversion,plan,plan,False,False,False,True,False,True,True,False,False,False,failed,partial,True,True,False,True,W->C
+RD038,new,text,change_conversion,plan,plan,False,False,True,True,True,True,False,False,False,False,partial,partial,False,False,False,False,W->W
+RD043,new,columns,change_conversion,plan,plan,False,False,False,True,False,False,True,True,False,False,failed,failed,False,False,False,False,W->W
+RD055,new,columns,change_conversion,plan,plan,False,False,True,True,False,True,True,False,False,False,failed,partial,True,False,False,False,W->W
+RD063,new,columns,sum_conversion,plan,plan,False,False,False,True,False,False,True,True,False,False,failed,failed,True,False,False,False,W->W
+RD068,new,text,sum_conversion,plan,plan,True,False,False,True,True,True,False,False,True,False,failed,partial,False,False,False,False,W->W

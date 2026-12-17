@@ -1,0 +1,7 @@
+condition,expected,stored,one_call,constrained_format_ok,callbacks_match,calls_complete,termination_reasons,missing,unexpected
+C0,70,70,70,70,70,70,"{""plan_execution_failed"": 4, ""plan_once_answered"": 65, ""schema_validation_failure"": 1}",,
+R0,60,60,60,60,60,60,"{""plan_once_answered"": 54, ""plan_once_insufficient_evidence"": 1, ""repair_validation_failed"": 5}",,
+R1,60,60,60,60,60,60,"{""plan_once_answered"": 44, ""plan_once_insufficient_evidence"": 12, ""repair_validation_failed"": 4}",,
+R2,60,60,60,60,60,60,"{""plan_once_answered"": 41, ""plan_once_insufficient_evidence"": 13, ""repair_validation_failed"": 6}",,
+CTRL,10,10,10,10,10,10,"{""plan_once_answered"": 10}",,
+ALL,260,260,,,,,,0,0

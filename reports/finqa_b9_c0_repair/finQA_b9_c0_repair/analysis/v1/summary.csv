@@ -1,0 +1,4 @@
+variant,n,c0_correct,repeated_initial,insufficient_switch,scale_issue_cleared,conversion_step,document_values_preserved,value_mismatch,new_error,candidate_answer_correct,accepted_answer_correct,revalidation_failed,one_call,callbacks_match,mean_input_tokens,mean_output_tokens,mean_total_latency,max_peak_vram
+B8,12,0,1,0,10,6,5,7,8,6,1,9,12,12,4465.0,76.08333333333333,8.120143168166672,6898.581504
+B9,12,0,0,0,12,12,9,3,3,3,3,3,12,12,4520.0,97.16666666666667,9.811966449250027,6906.970112
+ALL,24,0,1,0,22,18,14,10,11,9,4,12,24,24,4492.5,86.625,8.96605480870835,6906.970112

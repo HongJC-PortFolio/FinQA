@@ -1,0 +1,3 @@
+condition,n,candidate_answer_correct,candidate_answer_correct_rate,accepted_answer_correct,accepted_answer_correct_rate,repeated_initial,repeated_initial_rate,control_preserved,control_preserved_rate,control_damaged,control_damaged_rate,new_error_introduced,new_error_introduced_rate,revalidation=passed,revalidation=partial,revalidation=failed
+C0,10,4,0.4,4,0.4,0,,0,,0,,0,,0,0,0
+CTRL,10,9,0.9,9,0.9,9,0.9,9,0.9,1,0.1,1,0.1,2,8,0
